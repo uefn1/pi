@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <limits.h>
 
 static void fail(const char *msg) {
     fprintf(stderr, "%s\n", msg);
@@ -18,8 +19,8 @@ int main(int argc, char **argv) {
     char *end = NULL;
     errno = 0;
     unsigned long digits = strtoul(argv[1], &end, 10);
-    if (errno || !end || *end || digits < 1 || digits > 100000000UL)
-        fail("digits must be between 1 and 100000000");
+    if (errno || !end || *end || digits < 1 || digits > (unsigned long)((LONG_MAX - 128) / 4))
+        fail("digits exceed the supported numeric range");
 
     /* Include the integer digit '3' and add guard precision. */
     slong decimal_digits = (slong) digits + 1;
