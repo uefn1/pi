@@ -30,10 +30,12 @@ jobs:
           mkdir -p progress
           if gh release view pi-progress --json assets >/dev/null 2>&1; then
             gh release download pi-progress -p state.json -D progress || true
+            gh release download pi-progress -p calculation.log -D progress || true
           fi
           if [ ! -s progress/state.json ]; then
             printf '{"digits":0,"runs":0,"alpha":1.15}\n' > progress/state.json
           fi
+          touch progress/calculation.log
 
       - name: Estimate precision for 20-minute budget
         id: plan
@@ -86,8 +88,11 @@ jobs:
             --target-seconds "$((TARGET_SECONDS * 60))" \
             --elapsed "$ELAPSED" --completed-digits "$DIGITS"
           cp progress/state.json state.json
-          echo "digits=$DIGITS" >> calculation.log
-          echo "elapsed_seconds=$ELAPSED" >> calculation.log
+          {
+            echo "digits=$DIGITS"
+            echo "elapsed_seconds=$ELAPSED"
+          } >> progress/calculation.log
+          cp progress/calculation.log calculation.log
 
       - name: Publish release
         if: steps.plan.outputs.stop != 'true'
