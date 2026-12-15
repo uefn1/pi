@@ -102,7 +102,7 @@ jobs:
           MAX_RUNS: ${{ inputs.max_runs || '0' }}
         run: |
           python3 scripts/adapt.py --state progress/state.json \
-            --initial "${{ inputs.initial_digits || '1' }}" \
+            --initial "${{ inputs.initial_digits || '1000' }}" \
             --max-digits "$MAX_DIGITS" --max-runs "$MAX_RUNS" \
             --target-seconds "$((TARGET_SECONDS * 60))" \
             --elapsed "$ELAPSED" --completed-digits "$DIGITS"
@@ -131,7 +131,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}" \
-            -f initial_digits="${{ inputs.initial_digits || '1' }}" \
+            -f initial_digits="${{ inputs.initial_digits || '1000' }}" \
             -f target_minutes="${{ inputs.target_minutes || '20' }}" \
             -f max_digits="${{ inputs.max_digits || '100000000' }}" \
             -f max_runs="${{ inputs.max_runs || '0' }}"
