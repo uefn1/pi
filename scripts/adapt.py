@@ -53,7 +53,7 @@ def main():
         factor = max(0.5, min(2.0, factor))
         target = max(current + 1, int(current * factor))
     target = min(max(1, target), a.max_digits)
-    if target <= current:
+    if previous > 0 and target <= current:
         print("stop=max_digits")
         return 0
     print(f"next_digits={target}")
