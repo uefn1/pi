@@ -1,0 +1,137 @@
+name: Adaptive π
+
+on:
+  workflow_dispatch:
+    inputs:
+      initial_digits:
+        description: Initial precision in decimal digits
+        required: false
+        default: "100000"
+        type: string
+      target_minutes:
+        description: Target calculation time per run
+        required: false
+        default: "8"
+        type: string
+      max_digits:
+        description: Maximum total precision
+        required: false
+        default: "100000000"
+        type: string
+      max_runs:
+        description: Stop after this many successful runs (0 = no limit)
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: adaptive-pi
+  cancel-in-progress: false
+
+jobs:
+  calculate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FLINT and Arb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libflint-arb-dev libflint-dev libgmp-dev libmpfr-dev
+
+      - name: Restore progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p progress
+          if gh release view pi-progress --json assets >/dev/null 2>&1; then
+            gh release download pi-progress -p state.json -D progress || true
+          fi
+          if [ ! -s progress/state.json ]; then
+            printf '{"digits":0,"runs":0,"alpha":1.15}\n' > progress/state.json
+          fi
+
+      - name: Determine precision
+        id: plan
+        env:
+          INITIAL: ${{ inputs.initial_digits || '100000' }}
+          MAX_DIGITS: ${{ inputs.max_digits || '100000000' }}
+          MAX_RUNS: ${{ inputs.max_runs || '0' }}
+          TARGET_SECONDS: ${{ inputs.target_minutes || '8' }}
+        run: |
+          python3 scripts/adapt.py --state progress/state.json \
+            --initial "$INITIAL" --max-digits "$MAX_DIGITS" \
+            --max-runs "$MAX_RUNS" --target-seconds "$((TARGET_SECONDS * 60))"
+          if [ ! -f next_digits.txt ]; then
+            echo "stop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          DIGITS=$(cat next_digits.txt)
+          echo "digits=$DIGITS" >> "$GITHUB_OUTPUT"
+          echo "stop=false" >> "$GITHUB_OUTPUT"
+
+      - name: Compile
+        if: steps.plan.outputs.stop != 'true'
+        run: |
+          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer \
+            src/pi_fast.c -o pi_fast -lflint-arb -lflint -lgmp -lmpfr -lm
+
+      - name: Calculate
+        if: steps.plan.outputs.stop != 'true'
+        id: calc
+        run: |
+          START=$(date +%s)
+          ./pi_fast "${{ steps.plan.outputs.digits }}" pi.txt
+          END=$(date +%s)
+          ELAPSED=$((END - START))
+          echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
+          echo "Calculated ${{ steps.plan.outputs.digits }} digits in ${ELAPSED}s"
+
+      - name: Update progress state
+        if: steps.plan.outputs.stop != 'true'
+        env:
+          DIGITS: ${{ steps.plan.outputs.digits }}
+          ELAPSED: ${{ steps.calc.outputs.elapsed }}
+          TARGET_SECONDS: ${{ inputs.target_minutes || '8' }}
+          MAX_DIGITS: ${{ inputs.max_digits || '100000000' }}
+          MAX_RUNS: ${{ inputs.max_runs || '0' }}
+        run: |
+          python3 scripts/adapt.py --state progress/state.json \
+            --initial "${{ inputs.initial_digits || '100000' }}" \
+            --max-digits "$MAX_DIGITS" --max-runs "$MAX_RUNS" \
+            --target-seconds "$((TARGET_SECONDS * 60))" \
+            --elapsed "$ELAPSED" --completed-digits "$DIGITS"
+          cp progress/state.json state.json
+          echo "digits=$DIGITS" >> calculation.log
+          echo "elapsed_seconds=$ELAPSED" >> calculation.log
+
+      - name: Publish release
+        if: steps.plan.outputs.stop != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload pi-progress pi.txt state.json calculation.log --repo "$REPO" --clobber
+          else
+            gh release create pi-progress pi.txt state.json calculation.log \
+              --repo "$REPO" --title "π calculation progress" \
+              --notes "Latest computed precision and adaptive scheduler state."
+          fi
+
+      - name: Trigger next workflow
+        if: steps.plan.outputs.stop != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}" \
+            -f initial_digits="${{ inputs.initial_digits || '100000' }}" \
+            -f target_minutes="${{ inputs.target_minutes || '8' }}" \
+            -f max_digits="${{ inputs.max_digits || '100000000' }}" \
+            -f max_runs="${{ inputs.max_runs || '0' }}"
