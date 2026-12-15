@@ -6,7 +6,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--state", default="state.json")
     p.add_argument("--initial", type=int, default=1)
-    p.add_argument("--target-seconds", type=int, default=480)
+    p.add_argument("--target-seconds", type=int, default=1200)
     p.add_argument("--max-digits", type=int, default=100_000_000)
     p.add_argument("--max-runs", type=int, default=0)
     p.add_argument("--elapsed", type=float, default=0.0)
@@ -48,9 +48,9 @@ def main():
     elapsed = float(old.get("last_elapsed", 0))
     alpha = float(old.get("alpha", 1.15))
     if elapsed > 0:
-        # Conservative 85% utilization of the requested wall-clock budget.
-        factor = (0.85 * a.target_seconds / elapsed) ** (1.0 / alpha)
-        factor = max(0.5, min(2.0, factor))
+        # Aim for 90% of the requested wall-clock budget, leaving room for overhead.
+        factor = (0.90 * a.target_seconds / elapsed) ** (1.0 / alpha)
+        factor = max(0.5, min(100.0, factor))
         target = max(current + 1, int(current * factor))
     target = min(max(1, target), a.max_digits)
     if previous > 0 and target <= current:
