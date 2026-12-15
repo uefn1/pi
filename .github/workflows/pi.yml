@@ -130,8 +130,17 @@ jobs:
             exit 1
           fi
 
-          # Remove the legacy monolithic asset only after all new assets are uploaded.
+          # Remove obsolete/legacy assets only after the new set is safely uploaded.
           gh release delete-asset pi-progress pi.txt --repo "$REPO" --yes >/dev/null 2>&1 || true
+          while IFS= read -r asset; do
+            case "$asset" in
+              pi-decimal-*.txt)
+                if [ ! -f "release-assets/$asset" ]; then
+                  gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
+                fi
+                ;;
+            esac
+          done < <(gh release view pi-progress --repo "$REPO" --json assets --jq '.assets[].name')
 
       - name: Trigger next workflow
         if: steps.plan.outputs.stop != 'true'
