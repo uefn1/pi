@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       initial_digits:
-        description: Initial precision in decimal digits
+        description: Initial precision in decimal digits (minimum 1)
         required: false
-        default: "100000"
+        default: "1"
         type: string
       target_minutes:
         description: Target calculation time per run
@@ -59,7 +59,7 @@ jobs:
       - name: Determine precision
         id: plan
         env:
-          INITIAL: ${{ inputs.initial_digits || '100000' }}
+          INITIAL: ${{ inputs.initial_digits || '1' }}
           MAX_DIGITS: ${{ inputs.max_digits || '100000000' }}
           MAX_RUNS: ${{ inputs.max_runs || '0' }}
           TARGET_SECONDS: ${{ inputs.target_minutes || '8' }}
@@ -102,7 +102,7 @@ jobs:
           MAX_RUNS: ${{ inputs.max_runs || '0' }}
         run: |
           python3 scripts/adapt.py --state progress/state.json \
-            --initial "${{ inputs.initial_digits || '100000' }}" \
+            --initial "${{ inputs.initial_digits || '1' }}" \
             --max-digits "$MAX_DIGITS" --max-runs "$MAX_RUNS" \
             --target-seconds "$((TARGET_SECONDS * 60))" \
             --elapsed "$ELAPSED" --completed-digits "$DIGITS"
@@ -131,7 +131,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}" \
-            -f initial_digits="${{ inputs.initial_digits || '100000' }}" \
+            -f initial_digits="${{ inputs.initial_digits || '1' }}" \
             -f target_minutes="${{ inputs.target_minutes || '8' }}" \
             -f max_digits="${{ inputs.max_digits || '100000000' }}" \
             -f max_runs="${{ inputs.max_runs || '0' }}"
