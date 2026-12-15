@@ -5,13 +5,16 @@ import argparse, json, math, os, sys
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--state", default="state.json")
-    p.add_argument("--initial", type=int, default=100_000)
+    p.add_argument("--initial", type=int, default=1)
     p.add_argument("--target-seconds", type=int, default=480)
     p.add_argument("--max-digits", type=int, default=100_000_000)
     p.add_argument("--max-runs", type=int, default=0)
     p.add_argument("--elapsed", type=float, default=0.0)
     p.add_argument("--completed-digits", type=int, default=0)
     a = p.parse_args()
+    # One decimal digit is the minimum supported precision.
+    a.initial = max(1, a.initial)
+    a.max_digits = max(1, a.max_digits)
 
     try:
         with open(a.state, encoding="utf-8") as f: old = json.load(f)
@@ -49,7 +52,7 @@ def main():
         factor = (0.85 * a.target_seconds / elapsed) ** (1.0 / alpha)
         factor = max(0.5, min(2.0, factor))
         target = max(current + 1, int(current * factor))
-    target = min(target, a.max_digits)
+    target = min(max(1, target), a.max_digits)
     if target <= current:
         print("stop=max_digits")
         return 0
