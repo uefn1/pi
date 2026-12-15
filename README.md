@@ -14,7 +14,7 @@ GitHub Actions 上で FLINT/Arb を使って円周率を計算し、実測時間
 
 ## 初回起動
 
-Actions → **Adaptive π** → Run workflow。目標時間、初期桁数、最大桁数、最大連続run数を指定できます。初期桁数に1未満を指定した場合は1に補正されます。
+Actions → **Adaptive π** → Run workflow。目標時間（既定20分）、初期桁数、最大桁数、最大連続run数を指定できます。初期桁数に1未満を指定した場合は1に補正されます。
 
 既定値:
 - 初期桁数: 1
