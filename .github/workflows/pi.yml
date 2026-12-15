@@ -2,27 +2,6 @@ name: Adaptive π
 
 on:
   workflow_dispatch:
-    inputs:
-      initial_digits:
-        description: Initial calibration precision in decimal digits (minimum 1)
-        required: false
-        default: "1000"
-        type: string
-      target_minutes:
-        description: Target calculation time per run
-        required: false
-        default: "20"
-        type: string
-      max_digits:
-        description: Maximum total precision
-        required: false
-        default: "100000000"
-        type: string
-      max_runs:
-        description: Stop after this many successful runs (0 = no limit)
-        required: false
-        default: "0"
-        type: string
 
 permissions:
   contents: write
@@ -37,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install FLINT and Arb
         run: |
@@ -59,10 +38,10 @@ jobs:
       - name: Estimate precision for 20-minute budget
         id: plan
         env:
-          INITIAL: ${{ inputs.initial_digits || '1000' }}
-          MAX_DIGITS: ${{ inputs.max_digits || '100000000' }}
-          MAX_RUNS: ${{ inputs.max_runs || '0' }}
-          TARGET_SECONDS: ${{ inputs.target_minutes || '20' }}
+          INITIAL: 1000
+          MAX_DIGITS: 100000000
+          MAX_RUNS: 0
+          TARGET_SECONDS: 20
         run: |
           python3 scripts/adapt.py --state progress/state.json \
             --initial "$INITIAL" --max-digits "$MAX_DIGITS" \
@@ -97,12 +76,12 @@ jobs:
         env:
           DIGITS: ${{ steps.plan.outputs.digits }}
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
-          TARGET_SECONDS: ${{ inputs.target_minutes || '20' }}
-          MAX_DIGITS: ${{ inputs.max_digits || '100000000' }}
-          MAX_RUNS: ${{ inputs.max_runs || '0' }}
+          TARGET_SECONDS: 20
+          MAX_DIGITS: 100000000
+          MAX_RUNS: 0
         run: |
           python3 scripts/adapt.py --state progress/state.json \
-            --initial "${{ inputs.initial_digits || '1000' }}" \
+            --initial "1000" \
             --max-digits "$MAX_DIGITS" --max-runs "$MAX_RUNS" \
             --target-seconds "$((TARGET_SECONDS * 60))" \
             --elapsed "$ELAPSED" --completed-digits "$DIGITS"
@@ -130,8 +109,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}" \
-            -f initial_digits="${{ inputs.initial_digits || '1000' }}" \
-            -f target_minutes="${{ inputs.target_minutes || '20' }}" \
-            -f max_digits="${{ inputs.max_digits || '100000000' }}" \
-            -f max_runs="${{ inputs.max_runs || '0' }}"
+          gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}"
