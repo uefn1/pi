@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       initial_digits:
-        description: Initial precision in decimal digits (minimum 1)
+        description: Initial calibration precision in decimal digits (minimum 1)
         required: false
-        default: "1"
+        default: "1000"
         type: string
       target_minutes:
         description: Target calculation time per run
@@ -56,10 +56,10 @@ jobs:
             printf '{"digits":0,"runs":0,"alpha":1.15}\n' > progress/state.json
           fi
 
-      - name: Determine precision
+      - name: Estimate precision for 20-minute budget
         id: plan
         env:
-          INITIAL: ${{ inputs.initial_digits || '1' }}
+          INITIAL: ${{ inputs.initial_digits || '1000' }}
           MAX_DIGITS: ${{ inputs.max_digits || '100000000' }}
           MAX_RUNS: ${{ inputs.max_runs || '0' }}
           TARGET_SECONDS: ${{ inputs.target_minutes || '20' }}
