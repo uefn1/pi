@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Robustly predict a 20-minute precision from historical GitHub Actions timings."""
+"""Conservative online runtime model for a 20-minute pi calculation budget."""
 import argparse
 import json
 import math
@@ -15,8 +15,7 @@ p.add_argument("--completed-digits", type=int, default=0)
 a = p.parse_args()
 a.initial = max(1, a.initial)
 
-# Measured Calculate-step timings recovered from successful historical Actions runs.
-# Format: [requested decimal digits, calculation seconds].
+# Historical successful Calculate-step measurements recovered from Actions logs.
 historical_samples = [
     [41442652, 45.728400],
     [100000000, 117.417273],
@@ -38,7 +37,7 @@ samples = state.get("samples")
 if not isinstance(samples, list) or not samples:
     samples = historical_samples.copy()
 
-# Record this run only in the post-calculation invocation.
+# Add only successful measurements from the post-calculation invocation.
 if a.elapsed > 0 and a.completed_digits > 0:
     sample = [int(a.completed_digits), float(a.elapsed)]
     if not any(int(x[0]) == sample[0] and abs(float(x[1]) - sample[1]) < 0.001
@@ -65,32 +64,50 @@ if a.max_runs and runs >= a.max_runs:
 if int(state.get("digits", 0)) == 0:
     target = a.initial
 else:
-    points = [(math.log(int(n)), math.log(float(t)))
-              for n, t in samples
-              if int(n) > 0 and float(t) > 0
-              and math.isfinite(float(t))]
+    # Keep the latest 12 observations so changes in runner performance are
+    # reflected quickly instead of being diluted by old measurements.
+    valid = [(int(n), float(t)) for n, t in samples
+             if isinstance(n, (int, float)) and isinstance(t, (int, float))
+             and n > 0 and t > 0 and math.isfinite(t)]
+    valid = valid[-12:]
+    points = [(math.log(n), math.log(t)) for n, t in valid]
+
     if len(points) < 2:
         target = a.initial
     else:
-        # Theil-Sen regression: median pairwise slope is resistant to noisy
-        # runner timings and isolated slow/fast hosted runners.
         slopes = [(y2 - y1) / (x2 - x1)
                   for (x1, y1), (x2, y2) in combinations(points, 2)
                   if x1 != x2]
         alpha = min(1.60, max(0.80, sorted(slopes)[len(slopes) // 2]))
         intercept = sorted(y - alpha * x for x, y in points)[len(points) // 2]
 
-        # Target 75% of the requested wall time to leave headroom for runner
-        # variance, setup overhead, release upload, and workflow scheduling.
-        safe_seconds = max(1.0, a.target_seconds * 0.75)
-        predicted = math.exp((math.log(safe_seconds) - intercept) / alpha)
+        # Upper residual quantile compensates for the model's typical
+        # underprediction. With few samples, use a deliberately cautious
+        # residual instead of trusting a noisy fitted line.
+        residuals = sorted(y - (intercept + alpha * x) for x, y in points)
+        q_index = min(len(residuals) - 1, math.ceil(0.80 * len(residuals)) - 1)
+        slow_bias = max(0.0, residuals[q_index])
+
+        # Reserve 10% of the 20-minute calculation window for runner variance.
+        # Prediction is calibrated against the slower-side residual distribution.
+        budget = max(1.0, a.target_seconds * 0.90)
+        predicted = math.exp((math.log(budget) - intercept - slow_bias) / alpha)
         target = max(1, int(predicted))
+
+        # Avoid a sudden large jump when the model has little recent evidence.
+        previous = int(state.get("last_measured_digits", state.get("digits", 0)))
+        if previous > 0:
+            target = min(target, max(1, int(previous * 1.50)))
+
         state["model"] = {
-            "method": "Theil-Sen log-log regression",
+            "method": "rolling Theil-Sen log-log regression with 80th-percentile slow residual",
             "alpha": alpha,
             "intercept": intercept,
-            "safe_seconds": safe_seconds,
+            "slow_bias_log_seconds": slow_bias,
+            "budget_seconds": budget,
             "sample_count": len(points),
+            "window_samples": len(valid),
+            "predicted_digits": target,
         }
         with open(a.state, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2)
