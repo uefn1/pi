@@ -41,13 +41,11 @@ jobs:
         id: plan
         env:
           INITIAL: 1000
-          MAX_DIGITS: 100000000
           MAX_RUNS: 0
           TARGET_SECONDS: 20
         run: |
           python3 scripts/adapt.py --state progress/state.json \
-            --initial "$INITIAL" --max-digits "$MAX_DIGITS" \
-            --max-runs "$MAX_RUNS" --target-seconds "$((TARGET_SECONDS * 60))"
+            --initial "$INITIAL" --max-runs "$MAX_RUNS" --target-seconds "$((TARGET_SECONDS * 60))"
           if [ ! -f next_digits.txt ]; then
             echo "stop=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -79,12 +77,11 @@ jobs:
           DIGITS: ${{ steps.plan.outputs.digits }}
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
           TARGET_SECONDS: 20
-          MAX_DIGITS: 100000000
           MAX_RUNS: 0
         run: |
           python3 scripts/adapt.py --state progress/state.json \
             --initial "1000" \
-            --max-digits "$MAX_DIGITS" --max-runs "$MAX_RUNS" \
+            --max-runs "$MAX_RUNS" \
             --target-seconds "$((TARGET_SECONDS * 60))" \
             --elapsed "$ELAPSED" --completed-digits "$DIGITS"
           cp progress/state.json state.json
