@@ -1,0 +1,4 @@
+*.o
+pi_fast
+*.tmp
+__pycache__/
