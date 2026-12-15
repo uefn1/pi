@@ -91,19 +91,47 @@ jobs:
           } >> progress/calculation.log
           cp progress/calculation.log calculation.log
 
-      - name: Publish release
+      - name: Split pi into 2-billion-digit assets
+        if: steps.plan.outputs.stop != 'true'
+        run: |
+          python3 scripts/split_pi.py pi.txt --output-dir release-assets
+          test -n "$(find release-assets -maxdepth 1 -name 'pi-decimal-*.txt' -print -quit)"
+
+      - name: Publish release with retries
         if: steps.plan.outputs.stop != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          if gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload pi-progress pi.txt state.json calculation.log --repo "$REPO" --clobber
-          else
-            gh release create pi-progress pi.txt state.json calculation.log \
-              --repo "$REPO" --title "π calculation progress" \
-              --notes "Latest computed precision and adaptive scheduler state."
+          if ! gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
+            gh release create pi-progress --repo "$REPO" \
+              --title "π calculation progress" \
+              --notes "π digits are stored in sequential 2-billion-digit assets. State and calculation log are included."
           fi
+
+          # Retry transient network/API failures; --clobber makes retries safe.
+          uploaded=false
+          for attempt in 1 2 3 4 5; do
+            echo "Release upload attempt $attempt/5"
+            if gh release upload pi-progress release-assets/pi-decimal-*.txt state.json calculation.log \
+                --repo "$REPO" --clobber; then
+              uploaded=true
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((15 * 2 ** (attempt - 1)))
+              echo "Upload failed; retrying in ${delay}s"
+              sleep "$delay"
+            fi
+          done
+
+          if [ "$uploaded" != true ]; then
+            echo "Release upload failed after 5 attempts" >&2
+            exit 1
+          fi
+
+          # Remove the legacy monolithic asset only after all new assets are uploaded.
+          gh release delete-asset pi-progress pi.txt --repo "$REPO" --yes >/dev/null 2>&1 || true
 
       - name: Trigger next workflow
         if: steps.plan.outputs.stop != 'true'
