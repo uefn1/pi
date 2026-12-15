@@ -20,7 +20,6 @@ with source.open("rb") as src:
     if prefix != b"3.":
         raise SystemExit("Expected pi output to start with '3.'")
     start = 1
-    chunk_index = 1
     written = 0
     target = None
     try:
@@ -28,11 +27,13 @@ with source.open("rb") as src:
             if target is None or written == CHUNK_DIGITS:
                 if target is not None:
                     target.close()
-                    print(f"Created {target.name}")
-                end = start + CHUNK_DIGITS - 1
-                target = (outdir / f"pi-decimal-{start:010d}-{end:010d}.txt").open("wb")
+                    old_path = Path(target.name)
+                    new_path = outdir / f"pi-decimal-{chunk_start:010d}-{start - 1:010d}.txt"
+                    old_path.rename(new_path)
+                    print(f"Created {new_path.name}")
+                chunk_start = start
+                target = (outdir / f".pi-part-{chunk_start:010d}.tmp").open("wb")
                 written = 0
-                chunk_index += 1
             data = src.read(min(BLOCK, CHUNK_DIGITS - written))
             if not data:
                 break
@@ -44,7 +45,10 @@ with source.open("rb") as src:
         if target is not None:
             target.close()
             if written:
-                print(f"Created {target.name}")
+                old_path = Path(target.name)
+                new_path = outdir / f"pi-decimal-{chunk_start:010d}-{start - 1:010d}.txt"
+                old_path.rename(new_path)
+                print(f"Created {new_path.name}")
             else:
                 Path(target.name).unlink(missing_ok=True)
     finally:
