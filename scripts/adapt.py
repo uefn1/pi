@@ -6,13 +6,11 @@ p = argparse.ArgumentParser()
 p.add_argument("--state", default="state.json")
 p.add_argument("--initial", type=int, default=1000)
 p.add_argument("--target-seconds", type=int, default=1200)
-p.add_argument("--max-digits", type=int, default=100_000_000)
 p.add_argument("--max-runs", type=int, default=0)
 p.add_argument("--elapsed", type=float, default=0.0)
 p.add_argument("--completed-digits", type=int, default=0)
 a = p.parse_args()
 a.initial = max(1, a.initial)
-a.max_digits = max(1, a.max_digits)
 try:
     with open(a.state, encoding="utf-8") as f: state = json.load(f)
 except (FileNotFoundError, json.JSONDecodeError):
@@ -41,10 +39,6 @@ if a.max_runs and runs >= a.max_runs:
     print("stop=max_runs")
     raise SystemExit(0)
 
-if previous >= a.max_digits:
-    print("stop=max_digits")
-    raise SystemExit(0)
-
 if previous == 0:
     target = a.initial  # Initial calibration sample.
 else:
@@ -57,6 +51,5 @@ else:
         # Use 85% of the target budget to leave room for runner variance.
         scale = (0.85 * a.target_seconds / measured_t) ** (1.0 / alpha)
         target = max(1, int(measured_n * scale))
-target = min(target, a.max_digits)
 print(f"next_digits={target}")
 with open("next_digits.txt", "w", encoding="ascii") as f: f.write(str(target))
