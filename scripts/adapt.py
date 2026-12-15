@@ -41,6 +41,10 @@ if a.max_runs and runs >= a.max_runs:
     print("stop=max_runs")
     raise SystemExit(0)
 
+if previous >= a.max_digits:
+    print("stop=max_digits")
+    raise SystemExit(0)
+
 if previous == 0:
     target = a.initial  # Initial calibration sample.
 else:
