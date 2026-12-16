@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
     long cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
     slong num_threads = cpu_count > 0 ? (slong) cpu_count : 1;
     flint_set_num_threads(num_threads);
-    fprintf(stderr, "Using %wd FLINT threads\\n", num_threads);
+    fprintf(stderr, "Using %wd FLINT threads\n", num_threads);
 
     /* Include the integer digit '3' and add guard precision. */
     slong decimal_digits = (slong) digits + 1;
