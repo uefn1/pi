@@ -39,7 +39,7 @@ with source.open("rb") as src:
             if not raw:
                 break
 
-            data = raw.replace(b"\\n", b"").replace(b"\\r", b"")
+            data = raw.replace(b"\n", b"").replace(b"\r", b"")
             if any(byte not in VALID_HEX for byte in data):
                 raise SystemExit("invalid hexadecimal character in input")
 
