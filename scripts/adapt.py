@@ -69,7 +69,18 @@ else:
     valid = [(int(n), float(t)) for n, t in samples
              if isinstance(n, (int, float)) and isinstance(t, (int, float))
              and n > 0 and t > 0 and math.isfinite(t)]
-    valid = valid[-12:]
+
+    # A persisted state can contain repeated measurements for only one
+    # precision. Add known historical points so the regression has an
+    # independent x-coordinate instead of producing an empty slope list.
+    if len({n for n, _ in valid}) < 2:
+        valid = historical_samples + valid
+
+    # Keep recent measurements, but retain at least one point per precision.
+    by_digits = {}
+    for n, t in valid:
+        by_digits[n] = t
+    valid = list(by_digits.items())[-12:]
     points = [(math.log(n), math.log(t)) for n, t in valid]
 
     if len(points) < 2:
@@ -78,7 +89,11 @@ else:
         slopes = [(y2 - y1) / (x2 - x1)
                   for (x1, y1), (x2, y2) in combinations(points, 2)
                   if x1 != x2]
-        alpha = min(1.60, max(0.80, sorted(slopes)[len(slopes) // 2]))
+        # Defensive fallback: never index an empty slope collection.
+        if slopes:
+            alpha = min(1.60, max(0.80, sorted(slopes)[len(slopes) // 2]))
+        else:
+            alpha = 1.0
         intercept = sorted(y - alpha * x for x, y in points)[len(points) // 2]
 
         # Upper residual quantile compensates for the model's typical
