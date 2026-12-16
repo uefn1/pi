@@ -3,7 +3,8 @@ import argparse
 from pathlib import Path
 
 # Keep every GitHub Release asset comfortably below the 2 GiB limit.
-MAX_ASSET_BYTES = 1_900_000_000
+CHUNK_DIGITS = 1_000_000_000
+MAX_ASSET_BYTES = CHUNK_DIGITS
 BLOCK_BYTES = 1_048_576
 VALID_HEX = set(b"0123456789abcdefABCDEF")
 
