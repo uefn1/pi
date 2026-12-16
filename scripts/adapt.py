@@ -22,7 +22,7 @@ else:
   alpha=min(1.6,max(.8,slopes[len(slopes)//2])) if slopes else 1.0
   intercept=sorted(y-alpha*x for x,y in pts)[len(pts)//2]
   residual=sorted(y-(intercept+alpha*x) for x,y in pts);bias=max(0,residual[min(len(residual)-1,math.ceil(.8*len(residual))-1)])
-  target=max(1,int(math.exp((math.log(max(1,a.target_seconds*.9))-intercept-bias)/alpha)))
+  target=max(1,int(math.exp((math.log(max(1,a.target_seconds))-intercept-bias)/alpha)))
   prev=int(state.get("last_measured_digits",state.get("digits",0)))
   if prev: target=min(target,max(1,int(prev*1.5)))
   state["model"]={"method":"Theil-Sen log-log regression","alpha":alpha,"sample_count":len(pts),"predicted_digits":target}
