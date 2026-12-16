@@ -75,11 +75,11 @@ jobs:
         run: |
           python3 scripts/split_pi_hex.py pi-hex.txt --output-dir release-assets
           test -n "$(find release-assets -maxdepth 1 -name 'pi-hex-*.txt' -print -quit)"
-          # GitHub Release assets must remain below 2 GiB; enforce a 1.9 GB safety cap.
+          # GitHub Release assets must remain below 2 GiB; enforce a 1-billion-digit safety cap.
           while IFS= read -r -d '' asset; do
             size=$(stat -c '%s' "$asset")
-            if [ "$size" -gt 1900000000 ]; then
-              echo "Release asset exceeds 1,900,000,000-byte safety limit: $asset ($size bytes)" >&2
+            if [ "$size" -gt 1000000000 ]; then
+              echo "Release asset exceeds 1,000,000,000-byte safety limit: $asset ($size bytes)" >&2
               exit 1
             fi
           done < <(find release-assets -maxdepth 1 -type f -name 'pi-hex-*.txt' -print0)
@@ -89,7 +89,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if ! gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
-            gh release create pi-progress --repo "$REPO" --title "π hexadecimal progress" --notes "π fractional hexadecimal digits in sequential hexadecimal assets, each no larger than 1,900,000,000 bytes."
+            gh release create pi-progress --repo "$REPO" --title "π hexadecimal progress" --notes "π fractional hexadecimal digits in sequential hexadecimal assets, each no larger than 1,000,000,000 bytes."
           fi
           uploaded=false
           for attempt in 1 2 3 4 5; do
