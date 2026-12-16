@@ -1,4 +1,4 @@
-name: Adaptive π
+name: Adaptive π (hexadecimal)
 
 on:
   workflow_dispatch:
@@ -17,12 +17,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-
       - name: Install FLINT and Arb
         run: |
           sudo apt-get update
           sudo apt-get install -y libflint-arb-dev libflint-dev libgmp-dev libmpfr-dev
-
       - name: Restore progress
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,119 +31,89 @@ jobs:
             gh release download pi-progress -p calculation.log -D progress || true
           fi
           if [ ! -s progress/state.json ]; then
-            printf '{"digits":0,"runs":0,"alpha":1.15}\n' > progress/state.json
+            printf '{"radix":16,"digits":0,"runs":0,"samples":[]}\n' > progress/state.json
           fi
           touch progress/calculation.log
-
-      - name: Estimate precision for 20-minute budget
+      - name: Estimate hexadecimal precision
         id: plan
-        env:
-          INITIAL: 1000
-          MAX_RUNS: 0
-          TARGET_SECONDS: 20
         run: |
-          python3 scripts/adapt.py --state progress/state.json \
-            --initial "$INITIAL" --max-runs "$MAX_RUNS" --target-seconds "$((TARGET_SECONDS * 60))"
-          if [ ! -f next_digits.txt ]; then
-            echo "stop=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1200
           DIGITS=$(cat next_digits.txt)
           echo "digits=$DIGITS" >> "$GITHUB_OUTPUT"
           echo "stop=false" >> "$GITHUB_OUTPUT"
-
       - name: Compile
-        if: steps.plan.outputs.stop != 'true'
         run: |
-          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer \
-            src/pi_fast.c -o pi_fast -lflint-arb -lflint -lgmp -lmpfr -lm
-
+          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer src/pi_fast_hex.c -o pi_fast_hex -lflint-arb -lflint -lgmp -lmpfr -lm
+      - name: Validate hexadecimal output
+        run: |
+          ./pi_fast_hex 32 pi-test.hex
+          test "$(cat pi-test.hex)" = "3.243F6A8885A308D313198A2E03707344"
+          rm pi-test.hex
       - name: Calculate
-        if: steps.plan.outputs.stop != 'true'
         id: calc
         run: |
           START=$(date +%s%N)
-          ./pi_fast "${{ steps.plan.outputs.digits }}" pi.txt
+          ./pi_fast_hex "${{ steps.plan.outputs.digits }}" pi-hex.txt
           END=$(date +%s%N)
           ELAPSED=$(awk -v s="$START" -v e="$END" 'BEGIN { printf "%.6f", (e-s)/1000000000 }')
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
-          echo "Calculated ${{ steps.plan.outputs.digits }} digits in ${ELAPSED}s"
-
-      - name: Update progress state
-        if: steps.plan.outputs.stop != 'true'
+          echo "Calculated ${{ steps.plan.outputs.digits }} hexadecimal digits in ${ELAPSED}s"
+      - name: Update progress
         env:
           DIGITS: ${{ steps.plan.outputs.digits }}
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
-          TARGET_SECONDS: 20
-          MAX_RUNS: 0
         run: |
-          python3 scripts/adapt.py --state progress/state.json \
-            --initial "1000" \
-            --max-runs "$MAX_RUNS" \
-            --target-seconds "$((TARGET_SECONDS * 60))" \
-            --elapsed "$ELAPSED" --completed-digits "$DIGITS"
+          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1200 --elapsed "$ELAPSED" --completed-digits "$DIGITS"
           cp progress/state.json state.json
           {
-            echo "digits=$DIGITS"
+            echo "radix=16"
+            echo "hex_digits=$DIGITS"
             echo "elapsed_seconds=$ELAPSED"
           } >> progress/calculation.log
           cp progress/calculation.log calculation.log
-
-      - name: Split pi into 2-billion-digit assets
-        if: steps.plan.outputs.stop != 'true'
+      - name: Split hexadecimal output
         run: |
-          python3 scripts/split_pi.py pi.txt --output-dir release-assets
-          test -n "$(find release-assets -maxdepth 1 -name 'pi-decimal-*.txt' -print -quit)"
-
+          python3 scripts/split_pi_hex.py pi-hex.txt --output-dir release-assets
+          test -n "$(find release-assets -maxdepth 1 -name 'pi-hex-*.txt' -print -quit)"
       - name: Publish release with retries
-        if: steps.plan.outputs.stop != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           if ! gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
-            gh release create pi-progress --repo "$REPO" \
-              --title "π calculation progress" \
-              --notes "π digits are stored in sequential 2-billion-digit assets. State and calculation log are included."
+            gh release create pi-progress --repo "$REPO" --title "π hexadecimal progress" --notes "π fractional hexadecimal digits in sequential 2-billion-digit assets."
           fi
-
-          # Retry transient network/API failures; --clobber makes retries safe.
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/pi-decimal-*.txt state.json calculation.log \
-                --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
             if [ "$attempt" -lt 5 ]; then
               delay=$((15 * 2 ** (attempt - 1)))
-              echo "Upload failed; retrying in ${delay}s"
               sleep "$delay"
             fi
           done
-
           if [ "$uploaded" != true ]; then
             echo "Release upload failed after 5 attempts" >&2
             exit 1
           fi
-
-          # Remove obsolete/legacy assets only after the new set is safely uploaded.
           gh release delete-asset pi-progress pi.txt --repo "$REPO" --yes >/dev/null 2>&1 || true
           while IFS= read -r asset; do
             case "$asset" in
               pi-decimal-*.txt)
+                gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
+                ;;
+              pi-hex-*.txt)
                 if [ ! -f "release-assets/$asset" ]; then
                   gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
                 fi
                 ;;
             esac
           done < <(gh release view pi-progress --repo "$REPO" --json assets --jq '.assets[].name')
-
       - name: Trigger next workflow
-        if: steps.plan.outputs.stop != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}"
+        run: gh workflow run pi.yml --repo "$REPO" --ref "${GITHUB_REF_NAME}"
