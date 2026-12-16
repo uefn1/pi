@@ -5,6 +5,7 @@
 #include <string.h>
 #include <errno.h>
 #include <limits.h>
+#include <unistd.h>
 
 static void fail(const char *msg) {
     fprintf(stderr, "%s\n", msg);
@@ -21,6 +22,13 @@ int main(int argc, char **argv) {
     unsigned long digits = strtoul(argv[1], &end, 10);
     if (errno || !end || *end || digits < 1 || digits > (unsigned long)((LONG_MAX - 128) / 4))
         fail("digits exceed the supported numeric range");
+
+    /* Use all CPUs exposed to the runner. FLINT parallelizes the
+       binary-splitting computation used by arb_const_pi. */
+    long cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
+    slong num_threads = cpu_count > 0 ? (slong) cpu_count : 1;
+    flint_set_num_threads(num_threads);
+    fprintf(stderr, "Using %wd FLINT threads\\n", num_threads);
 
     /* Include the integer digit '3' and add guard precision. */
     slong decimal_digits = (slong) digits + 1;
