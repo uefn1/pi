@@ -14,7 +14,7 @@ concurrency:
 jobs:
   calculate:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v6
       - name: Install FLINT and Arb
@@ -37,7 +37,7 @@ jobs:
       - name: Estimate hexadecimal precision
         id: plan
         run: |
-          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1200
+          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800
           DIGITS=$(cat next_digits.txt)
           echo "digits=$DIGITS" >> "$GITHUB_OUTPUT"
           echo "stop=false" >> "$GITHUB_OUTPUT"
@@ -63,7 +63,7 @@ jobs:
           DIGITS: ${{ steps.plan.outputs.digits }}
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
         run: |
-          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1200 --elapsed "$ELAPSED" --completed-digits "$DIGITS"
+          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800 --elapsed "$ELAPSED" --completed-digits "$DIGITS"
           cp progress/state.json state.json
           {
             echo "radix=16"
