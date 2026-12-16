@@ -36,7 +36,8 @@ int main(int argc, char **argv) {
         fail("Arb did not reach the requested internal accuracy");
     }
 
-    char *s = arb_get_str(pi, decimal_digits + 2, ARB_STR_NO_RADIUS);
+    /* decimal_digits is the total significant-digit count: '3' plus the requested decimals. */
+    char *s = arb_get_str(pi, decimal_digits, ARB_STR_NO_RADIUS);
     if (!s) {
         arb_clear(pi);
         flint_cleanup();
