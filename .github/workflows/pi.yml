@@ -107,9 +107,7 @@ jobs:
                   gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
                 fi
                 ;;
-              pi-decimal-*.txt)
-                gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
-                ;;
+
             esac
           done < <(gh release view pi-progress --repo "$REPO" --json assets --jq '.assets[].name')
       - name: Trigger next workflow
