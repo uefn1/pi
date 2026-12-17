@@ -33,7 +33,7 @@ static int load_state(const char *path,ulong *done,fmpz_t P,fmpz_t Q,fmpz_t T){
 }
 int main(int argc,char **argv){
  if(argc!=4){fprintf(stderr,"usage: %s HEX_DIGITS OUTPUT CHECKPOINT\n",argv[0]);return 2;}
- char *end=NULL;errno=0;ulong n=strtoul(argv[1],&end,10);if(errno||!end||*end||n<32||n>(ulong)((LONG_MAX-256)/4))die("invalid hex digit count");
+ char *end=NULL;errno=0;ulong n=strtoul(argv[1],&end,10);if(errno||!end||*end||n<32||n>(ulong)((LONG_MAX-512)/4))die("invalid hex digit count");
  ulong terms=(n+10)/11+4,done=0;fmpz_t P,Q,T,p2,q2,t2,p3;fmpz_init(P);fmpz_init(Q);fmpz_init(T);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);fmpz_init(p3);
  if(!load_state(argv[3],&done,P,Q,T)){done=0;fmpz_one(P);fmpz_one(Q);fmpz_zero(T);}
  if(done>terms)die("checkpoint ahead of requested precision");
