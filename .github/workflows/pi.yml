@@ -39,7 +39,12 @@ jobs:
         run: |
           python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800
           DIGITS=$(cat next_digits.txt)
+          ADDITION=$(cat additional_digits.txt)
+          CURRENT=$(python3 -c 'import json; s=json.load(open("progress/state.json")); print(s.get("last_measured_digits", s.get("digits", 0)))')
+          echo "current_digits=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "additional_digits=$ADDITION" >> "$GITHUB_OUTPUT"
           echo "digits=$DIGITS" >> "$GITHUB_OUTPUT"
+          echo "Plan: current $CURRENT + $ADDITION digits = $DIGITS total digits"
           echo "stop=false" >> "$GITHUB_OUTPUT"
       - name: Compile
         run: |
@@ -57,7 +62,7 @@ jobs:
           END=$(date +%s%N)
           ELAPSED=$(awk -v s="$START" -v e="$END" 'BEGIN { printf "%.6f", (e-s)/1000000000 }')
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
-          echo "Calculated ${{ steps.plan.outputs.digits }} hexadecimal digits in ${ELAPSED}s"
+          echo "Calculated current ${{ steps.plan.outputs.current_digits }} + ${{ steps.plan.outputs.additional_digits }} digits = ${{ steps.plan.outputs.digits }} total hexadecimal digits in ${ELAPSED}s"
       - name: Update progress
         env:
           DIGITS: ${{ steps.plan.outputs.digits }}
