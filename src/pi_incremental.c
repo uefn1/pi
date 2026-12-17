@@ -39,10 +39,10 @@ int main(int argc,char **argv){
  if(done>terms)die("checkpoint ahead of requested precision");
  if(done<terms){bs(p2,q2,t2,done,terms);fmpz_mul(T,T,q2);fmpz_mul(p3,P,t2);fmpz_add(T,T,p3);fmpz_mul(P,P,p2);fmpz_mul(Q,Q,q2);done=terms;}
  if(!save_state(argv[3],done,P,Q,T))die("checkpoint save failed");
- arb_t aa,bb,cc,pi,scaled;arb_init(aa);arb_init(bb);arb_init(cc);arb_init(pi);arb_init(scaled);slong prec=(slong)(4*n)+128;
+ arb_t aa,bb,cc,pi,ref,scaled;arb_init(aa);arb_init(bb);arb_init(cc);arb_init(pi);arb_init(ref);arb_init(scaled);slong prec=(slong)(4*n)+128;
  arb_set_fmpz(aa,Q);arb_mul_ui(aa,aa,426880,prec);arb_set_ui(cc,10005);arb_sqrt(cc,cc,prec);arb_mul(aa,aa,cc,prec);arb_set_fmpz(bb,T);arb_div(pi,aa,bb,prec);
  arb_const_pi(ref,prec/2);if(!arb_overlaps(pi,ref)){fprintf(stderr,"computed pi does not overlap Arb reference: computed=%s reference=%s\n",arb_get_str(pi,40,0),arb_get_str(ref,40,0));die("Chudnovsky result validation failed");}
  arb_set(scaled,pi);arb_mul_2exp_si(scaled,scaled,(slong)(4*n));fmpz_t scaled_int;fmpz_init(scaled_int);if(!arb_get_unique_fmpz(scaled_int,scaled)){fprintf(stderr,"scaled pi interval does not contain a unique integer: %s\n",arb_get_str(scaled,40,0));die("digits not certified by Arb interval");}
  char *s=fmpz_get_str(NULL,16,scaled_int);if(!s)die("hex conversion failed");fprintf(stderr,"DEBUG hex len=%zu first=%.*s\n",strlen(s),(int)(strlen(s)<80?strlen(s):80),s);if(strlen(s)!=(size_t)n+1||s[0]!='3')die("unexpected hex output");FILE *o=fopen(argv[2],"w");if(!o)die("output open failed");int bad=fprintf(o,"3.%s\n",s+1)<0;if(fclose(o))bad=1;
- flint_free(s);fmpz_clear(scaled_int);arb_clear(aa);arb_clear(bb);arb_clear(cc);arb_clear(pi);arb_clear(scaled);fmpz_clear(P);fmpz_clear(Q);fmpz_clear(T);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);fmpz_clear(p3);flint_cleanup();if(bad)die("output write failed");fprintf(stderr,"resumed/completed terms=%lu, hex digits=%lu\n",done,n);return 0;
+ flint_free(s);fmpz_clear(scaled_int);arb_clear(aa);arb_clear(bb);arb_clear(cc);arb_clear(pi);arb_clear(ref);arb_clear(scaled);fmpz_clear(P);fmpz_clear(Q);fmpz_clear(T);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);fmpz_clear(p3);flint_cleanup();if(bad)die("output write failed");fprintf(stderr,"resumed/completed terms=%lu, hex digits=%lu\n",done,n);return 0;
 }
