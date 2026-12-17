@@ -129,8 +129,22 @@ else:
         "predicted_digits": target,
     }
 
+# Report the plan as an increment from the current completed precision.
+current = max(0, last)
+additional = max(1, target - current) if current else target
+next_digits = current + additional
+state["plan"] = {
+    "current_digits": current,
+    "additional_digits": additional,
+    "next_digits": next_digits,
+}
+
 with open(a.state, "w", encoding="utf-8") as f:
     json.dump(state, f, indent=2)
-print(f"next_digits={target}")
+print(f"current_digits={current}")
+print(f"additional_digits={additional}")
+print(f"next_digits={next_digits}")
 with open("next_digits.txt", "w", encoding="utf-8") as f:
-    f.write(str(target))
+    f.write(str(next_digits))
+with open("additional_digits.txt", "w", encoding="utf-8") as f:
+    f.write(str(additional))
