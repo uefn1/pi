@@ -29,7 +29,7 @@ jobs:
           if gh release view pi-progress --json assets >/dev/null 2>&1; then
             gh release download pi-progress -p state.json -D progress || true
             gh release download pi-progress -p calculation.log -D progress || true
-            gh release download pi-progress -p 'checkpoint-part*.part' -D progress || true
+            gh release download pi-progress -p 'checkpoint.part*' -D progress || true
             gh release download pi-progress -p checkpoint-manifest.json -D progress || true
             if [ -s progress/checkpoint-manifest.json ]; then
               python3 scripts/checkpoint_chunks.py join progress/checkpoint.dat --output-dir progress --output progress/pi-checkpoint.dat
@@ -105,7 +105,7 @@ jobs:
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log checkpoint-assets/checkpoint-part*.part checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
