@@ -29,6 +29,7 @@ jobs:
           if gh release view pi-progress --json assets >/dev/null 2>&1; then
             gh release download pi-progress -p state.json -D progress || true
             gh release download pi-progress -p calculation.log -D progress || true
+            gh release download pi-progress -p pi-checkpoint.dat -D progress || true
           fi
           if [ ! -s progress/state.json ]; then
             printf '{"radix":16,"digits":0,"runs":0,"samples":[]}\n' > progress/state.json
@@ -48,17 +49,17 @@ jobs:
           echo "stop=false" >> "$GITHUB_OUTPUT"
       - name: Compile
         run: |
-          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer src/pi_fast_hex.c -o pi_fast_hex -lflint-arb -lflint -lgmp -lmpfr -lm
+          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer src/pi_incremental.c -o pi_incremental -lflint-arb -lflint -lgmp -lmpfr -lm
       - name: Validate hexadecimal output
         run: |
-          ./pi_fast_hex 32 pi-test.hex
+          ./pi_incremental 32 pi-test.hex progress/test-checkpoint.dat
           test "$(cat pi-test.hex)" = "3.243f6a8885a308d313198a2e03707344"
           rm pi-test.hex
       - name: Calculate
         id: calc
         run: |
           START=$(date +%s%N)
-          ./pi_fast_hex "${{ steps.plan.outputs.digits }}" pi-hex.txt
+          ./pi_incremental "${{ steps.plan.outputs.digits }}" pi-hex.txt progress/pi-checkpoint.dat
           END=$(date +%s%N)
           ELAPSED=$(awk -v s="$START" -v e="$END" 'BEGIN { printf "%.6f", (e-s)/1000000000 }')
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
@@ -99,7 +100,7 @@ jobs:
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log progress/pi-checkpoint.dat --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
