@@ -29,7 +29,11 @@ jobs:
           if gh release view pi-progress --json assets >/dev/null 2>&1; then
             gh release download pi-progress -p state.json -D progress || true
             gh release download pi-progress -p calculation.log -D progress || true
-            gh release download pi-progress -p pi-checkpoint.dat -D progress || true
+            gh release download pi-progress -p 'checkpoint-*.part' -D progress || true
+            gh release download pi-progress -p checkpoint-manifest.json -D progress || true
+            if [ -s progress/checkpoint-manifest.json ]; then
+              python3 scripts/checkpoint_chunks.py join progress/checkpoint.dat --output-dir progress --output progress/pi-checkpoint.dat
+            fi
           fi
           if [ ! -s progress/state.json ]; then
             printf '{"radix":16,"digits":0,"runs":0,"samples":[]}\n' > progress/state.json
@@ -70,6 +74,7 @@ jobs:
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
         run: |
           python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800 --elapsed "$ELAPSED" --completed-digits "$DIGITS"
+          python3 scripts/checkpoint_chunks.py split progress/pi-checkpoint.dat --output-dir checkpoint-assets
           cp progress/state.json state.json
           {
             echo "radix=16"
@@ -100,7 +105,7 @@ jobs:
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log progress/pi-checkpoint.dat --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log checkpoint-assets/checkpoint-*.part checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
