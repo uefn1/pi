@@ -24,9 +24,9 @@ static void bs(fmpz_t P,fmpz_t Q,fmpz_t T,ulong a,ulong b){
  fmpz_mul(P,p1,p2);fmpz_mul(Q,q1,q2);fmpz_mul(T,t1,q2);fmpz_mul(p1,p1,t2);fmpz_add(T,T,p1);
  fmpz_clear(p1);fmpz_clear(q1);fmpz_clear(t1);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);
 }
-static int write_z(FILE *f,const fmpz_t x){char *s=fmpz_get_str(NULL,10,x);if(!s)return 0;int ok=fprintf(f,"%s\\n",s)>0;flint_free(s);return ok;}
+static int write_z(FILE *f,const fmpz_t x){char *s=fmpz_get_str(NULL,10,x);if(!s)return 0;int ok=fprintf(f,"%s\n",s)>0;flint_free(s);return ok;}
 static int save_state(const char *path,ulong done,fmpz_t P,fmpz_t Q,fmpz_t T){
- FILE *f=fopen(path,"w");if(!f)return 0;int ok=fprintf(f,"PIBS1 %lu\\n",done)>0&&write_z(f,P)&&write_z(f,Q)&&write_z(f,T);if(fclose(f))ok=0;return ok;
+ FILE *f=fopen(path,"w");if(!f)return 0;int ok=fprintf(f,"PIBS1 %lu\n",done)>0&&write_z(f,P)&&write_z(f,Q)&&write_z(f,T);if(fclose(f))ok=0;return ok;
 }
 static int load_state(const char *path,ulong *done,fmpz_t P,fmpz_t Q,fmpz_t T){
  FILE *f=fopen(path,"r");if(!f)return 0;char magic[16];int ok=fscanf(f,"%15s %lu",magic,done)==2&&!strcmp(magic,"PIBS1");if(ok){char *line=NULL;size_t cap=0;ssize_t len;len=getline(&line,&cap,f);ok=len>0&&fmpz_set_str(P,line,10)==0;if(ok){len=getline(&line,&cap,f);ok=len>0&&fmpz_set_str(Q,line,10)==0;}if(ok){len=getline(&line,&cap,f);ok=len>0&&fmpz_set_str(T,line,10)==0;}free(line);}fclose(f);return ok;
