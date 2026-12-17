@@ -16,7 +16,7 @@ src = Path(a.source)
 out = Path(a.output_dir)
 out.mkdir(parents=True, exist_ok=True)
 if a.mode == "split":
-    for old in out.glob("checkpoint-part*.part"):
+    for old in out.glob("checkpoint.part*"):
         old.unlink()
     digest = hashlib.sha256()
     count = 0
@@ -26,7 +26,7 @@ if a.mode == "split":
             data = f.read(LIMIT)
             if not data:
                 break
-            name = out / f"checkpoint-part{count:05d}.part"
+            name = out / f"checkpoint.part{count + 1}"
             name.write_bytes(data)
             digest.update(data)
             total += len(data)
@@ -45,7 +45,7 @@ else:
     temp = target.with_suffix(target.suffix + ".tmp")
     with temp.open("wb") as dst:
         for i in range(manifest["parts"]):
-            part = out / f"checkpoint-part{i:05d}.part"
+            part = out / f"checkpoint.part{i + 1}"
             if not part.exists():
                 raise SystemExit(f"checkpoint part missing: {part.name}")
             with part.open("rb") as f:
