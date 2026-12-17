@@ -1,0 +1,47 @@
+#include <arb.h>
+#include <flint/flint.h>
+#include <flint/fmpz.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <limits.h>
+/* Exact Chudnovsky binary splitting with a resumable aggregate checkpoint. */
+static void die(const char *s){fprintf(stderr,"%s\n",s);exit(2);}
+static void leaf(fmpz_t P,fmpz_t Q,fmpz_t T,ulong k){
+ if(k==0){fmpz_one(P);fmpz_one(Q);fmpz_set_ui(T,13591409);return;}
+ fmpz_t x,y,z;fmpz_init(x);fmpz_init(y);fmpz_init(z);
+ fmpz_set_ui(x,6*k-5);fmpz_set_ui(y,2*k-1);fmpz_set_ui(z,6*k-1);
+ fmpz_mul(P,x,y);fmpz_mul(P,P,z);
+ fmpz_set_ui(Q,k);fmpz_pow_ui(Q,Q,3);fmpz_mul_ui(Q,Q,10939058860032000UL);
+ fmpz_set_ui(T,545140134UL*k+13591409UL);fmpz_mul(T,T,P);if(k&1)fmpz_neg(T,T);
+ fmpz_clear(x);fmpz_clear(y);fmpz_clear(z);
+}
+static void bs(fmpz_t P,fmpz_t Q,fmpz_t T,ulong a,ulong b){
+ if(b-a==1){leaf(P,Q,T,a);return;}
+ ulong m=a+(b-a)/2;fmpz_t p1,q1,t1,p2,q2,t2;fmpz_init(p1);fmpz_init(q1);fmpz_init(t1);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);
+ bs(p1,q1,t1,a,m);bs(p2,q2,t2,m,b);
+ fmpz_mul(P,p1,p2);fmpz_mul(Q,q1,q2);fmpz_mul(T,t1,q2);fmpz_mul(p1,p2);fmpz_mul(p1,t2);fmpz_add(T,T,p1);
+ fmpz_clear(p1);fmpz_clear(q1);fmpz_clear(t1);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);
+}
+static int save_state(const char *path,ulong done,fmpz_t P,fmpz_t Q,fmpz_t T){
+ FILE *f=fopen(path,"w");if(!f)return 0;int ok=fprintf(f,"PIBS1 %lu\n",done)>0&&fmpz_out_str(f,10,P)>0&&fputc('\n',f)!=EOF&&fmpz_out_str(f,10,Q)>0&&fputc('\n',f)!=EOF&&fmpz_out_str(f,10,T)>0&&fputc('\n',f)!=EOF;if(fclose(f))ok=0;return ok;
+}
+static int load_state(const char *path,ulong *done,fmpz_t P,fmpz_t Q,fmpz_t T){
+ FILE *f=fopen(path,"r");if(!f)return 0;char magic[16];int ok=fscanf(f,"%15s %lu",magic,done)==2&&!strcmp(magic,"PIBS1");if(ok)ok=fmpz_inp_str(P,f,10)>0&&fmpz_inp_str(Q,f,10)>0&&fmpz_inp_str(T,f,10)>0;fclose(f);return ok;
+}
+int main(int argc,char **argv){
+ if(argc!=4){fprintf(stderr,"usage: %s HEX_DIGITS OUTPUT CHECKPOINT\n",argv[0]);return 2;}
+ char *end=NULL;errno=0;ulong n=strtoul(argv[1],&end,10);if(errno||!end||*end||n<32||n>(ulong)((LONG_MAX-256)/4))die("invalid hex digit count");
+ ulong terms=(n+10)/11+2,done=0;fmpz_t P,Q,T,p2,q2,t2,p3;fmpz_init(P);fmpz_init(Q);fmpz_init(T);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);fmpz_init(p3);
+ if(!load_state(argv[3],&done,P,Q,T)){done=0;fmpz_one(P);fmpz_one(Q);fmpz_one(T);}
+ if(done>terms)die("checkpoint ahead of requested precision");
+ if(done<terms){bs(p2,q2,t2,done,terms);fmpz_mul(T,T,q2);fmpz_mul(p3,P,t2);fmpz_add(T,T,p3);fmpz_mul(P,P,p2);fmpz_mul(Q,Q,q2);done=terms;}
+ if(!save_state(argv[3],done,P,Q,T))die("checkpoint save failed");
+ arb_t aa,bb,cc,pi;arb_init(aa);arb_init(bb);arb_init(cc);arb_init(pi);slong prec=(slong)(4*n)+256;
+ arb_set_fmpz(aa,Q);arb_mul_ui(aa,aa,426880,prec);arb_set_fmpz(bb,T);arb_set_ui(cc,10005);arb_sqrt(cc,cc,prec);arb_mul(bb,bb,cc,prec);arb_div(pi,aa,bb,prec);
+ fmpz_t l,h,e,shift,lo,hi;fmpz_init(l);fmpz_init(h);fmpz_init(e);fmpz_init(shift);fmpz_init(lo);fmpz_init(hi);arb_get_interval_fmpz_2exp(l,h,e,pi);fmpz_add_si(shift,e,(slong)(4*n));if(!fmpz_fits_si(shift))die("scale overflow");slong sh=fmpz_get_si(shift);
+ if(sh>=0){fmpz_mul_2exp(lo,l,sh);fmpz_mul_2exp(hi,h,sh);}else{fmpz_fdiv_q_2exp(lo,l,-sh);fmpz_fdiv_q_2exp(hi,h,-sh);}if(!fmpz_equal(lo,hi))die("digits not certified by Arb interval");
+ char *s=fmpz_get_str(NULL,16,lo);if(!s||strlen(s)!=(size_t)n+1||s[0]!='3')die("unexpected hex output");FILE *o=fopen(argv[2],"w");if(!o)die("output open failed");int bad=fprintf(o,"3.%s\n",s+1)<0;if(fclose(o))bad=1;
+ flint_free(s);fmpz_clear(l);fmpz_clear(h);fmpz_clear(e);fmpz_clear(shift);fmpz_clear(lo);fmpz_clear(hi);arb_clear(aa);arb_clear(bb);arb_clear(cc);arb_clear(pi);fmpz_clear(P);fmpz_clear(Q);fmpz_clear(T);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);fmpz_clear(p3);flint_cleanup();if(bad)die("output write failed");fprintf(stderr,"resumed/completed terms=%lu, hex digits=%lu\n",done,n);return 0;
+}
