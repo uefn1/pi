@@ -34,12 +34,12 @@ static int load_state(const char *path,ulong *done,fmpz_t P,fmpz_t Q,fmpz_t T){
 int main(int argc,char **argv){
  if(argc!=4){fprintf(stderr,"usage: %s HEX_DIGITS OUTPUT CHECKPOINT\n",argv[0]);return 2;}
  char *end=NULL;errno=0;ulong n=strtoul(argv[1],&end,10);if(errno||!end||*end||n<32||n>(ulong)((LONG_MAX-256)/4))die("invalid hex digit count");
- ulong terms=(n+10)/11+2,done=0;fmpz_t P,Q,T,p2,q2,t2,p3;fmpz_init(P);fmpz_init(Q);fmpz_init(T);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);fmpz_init(p3);
+ ulong terms=(n+10)/11+4,done=0;fmpz_t P,Q,T,p2,q2,t2,p3;fmpz_init(P);fmpz_init(Q);fmpz_init(T);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);fmpz_init(p3);
  if(!load_state(argv[3],&done,P,Q,T)){done=0;fmpz_one(P);fmpz_one(Q);fmpz_zero(T);}
  if(done>terms)die("checkpoint ahead of requested precision");
  if(done<terms){bs(p2,q2,t2,done,terms);fmpz_mul(T,T,q2);fmpz_mul(p3,P,t2);fmpz_add(T,T,p3);fmpz_mul(P,P,p2);fmpz_mul(Q,Q,q2);done=terms;}
  if(!save_state(argv[3],done,P,Q,T))die("checkpoint save failed");
- arb_t aa,bb,cc,pi,ref,scaled;arb_init(aa);arb_init(bb);arb_init(cc);arb_init(pi);arb_init(ref);arb_init(scaled);slong prec=(slong)(4*n)+512;
+ arb_t aa,bb,cc,pi,ref,scaled;arb_init(aa);arb_init(bb);arb_init(cc);arb_init(pi);arb_init(ref);arb_init(scaled);slong prec=(slong)(4*n)+128;
  arb_set_fmpz(aa,Q);arb_mul_ui(aa,aa,426880,prec);arb_set_ui(cc,10005);arb_sqrt(cc,cc,prec);arb_mul(aa,aa,cc,prec);arb_set_fmpz(bb,T);arb_div(pi,aa,bb,prec);
  arb_const_pi(ref,prec/2);if(!arb_overlaps(pi,ref)){fprintf(stderr,"computed pi does not overlap Arb reference: computed=%s reference=%s\n",arb_get_str(pi,40,0),arb_get_str(ref,40,0));die("Chudnovsky result validation failed");}
  arb_set(scaled,pi);arb_mul_2exp_si(scaled,scaled,(slong)(4*n));fmpz_t scaled_int;fmpz_init(scaled_int);if(!arb_get_unique_fmpz(scaled_int,scaled)){fprintf(stderr,"scaled pi interval does not contain a unique integer: %s\n",arb_get_str(scaled,40,0));die("digits not certified by Arb interval");}
