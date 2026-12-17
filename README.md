@@ -1,14 +1,14 @@
 # π Adaptive Compute（16進数）
 
-GitHub Actions上でFLINT/Arbを使い、円周率の小数部分を16進数で直接計算・出力します。10進数への変換は行いません。
+GitHub Actions上でFLINT/ArbとChudnovsky級数のBinary Splittingを使い、円周率を16進数で直接計算・出力します。10進数への変換は行いません。
 
 ## 動作
 
 - `workflow_dispatch`で起動します。入力項目はありません。
-- Arbの区間演算から要求された16進桁を取り出し、上下限が一致することを確認します。
+- Chudnovsky級数のBinary Splittingで整数中間値 P,Q,T を計算します。\n- `pi-checkpoint.dat` に処理済み項数と P,Q,T を保存し、次回はその項数から先の級数項だけを計算して合成します。\n- Arbの区間演算で要求された16進桁を取り出し、上下限が一致することを確認します。
 - 既知の16進数列（`3.243f6a8885a308d313198a2e03707344`）との照合を行ってから本計算します。
 - 実測時間を使って次回の計算桁数を推定し、20分を目標に連続実行します。
-- 計算結果は `pi-progress` Releaseに `pi-hex-*` として保存します。分割単位は小数部分の20億桁です。
+- 計算結果と `pi-checkpoint.dat` は `pi-progress` Releaseに保存します。checkpointは計算再開用の正確な級数集約値です。
 - 1回の計算が20分以内に完了することを保証するものではありません。
 
 ## 起動
@@ -21,4 +21,4 @@ Release `pi-progress` に16進数の小数部分を保存します。ファイ�
 
 ## 注意
 
-16進数版Workflowはmainに移行済みですが、GitHub Actionsでのコンパイル・既知桁照合・大規模計算・Release保存の実行検証はまだ完了していません。初回実行で各工程の成功を確認してください。
+再開用checkpointはChudnovsky級数の整数中間値を保存します。コード変更後のGitHub Actionsによるコンパイル・既知桁照合・大規模計算・Release再開動作の検証が必要です。
