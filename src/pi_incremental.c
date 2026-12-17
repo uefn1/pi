@@ -21,14 +21,14 @@ static void bs(fmpz_t P,fmpz_t Q,fmpz_t T,ulong a,ulong b){
  if(b-a==1){leaf(P,Q,T,a);return;}
  ulong m=a+(b-a)/2;fmpz_t p1,q1,t1,p2,q2,t2;fmpz_init(p1);fmpz_init(q1);fmpz_init(t1);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);
  bs(p1,q1,t1,a,m);bs(p2,q2,t2,m,b);
- fmpz_mul(P,p1,p2);fmpz_mul(Q,q1,q2);fmpz_mul(T,t1,q2);fmpz_mul(p1,p2);fmpz_mul(p1,t2);fmpz_add(T,T,p1);
+ fmpz_mul(P,p1,p2);fmpz_mul(Q,q1,q2);fmpz_mul(T,t1,q2);fmpz_mul(p1,p1,t2);fmpz_add(T,T,p1);
  fmpz_clear(p1);fmpz_clear(q1);fmpz_clear(t1);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);
 }
 static int save_state(const char *path,ulong done,fmpz_t P,fmpz_t Q,fmpz_t T){
- FILE *f=fopen(path,"w");if(!f)return 0;int ok=fprintf(f,"PIBS1 %lu\n",done)>0&&fmpz_out_str(f,10,P)>0&&fputc('\n',f)!=EOF&&fmpz_out_str(f,10,Q)>0&&fputc('\n',f)!=EOF&&fmpz_out_str(f,10,T)>0&&fputc('\n',f)!=EOF;if(fclose(f))ok=0;return ok;
+ FILE *f=fopen(path,"w");if(!f)return 0;int ok=fprintf(f,"PIBS1 %lu\n",done)>0&&fmpz_fprint(f,P)>0&&fputc('\n',f)!=EOF&&fmpz_fprint(f,Q)>0&&fputc('\n',f)!=EOF&&fmpz_fprint(f,T)>0&&fputc('\n',f)!=EOF;if(fclose(f))ok=0;return ok;
 }
 static int load_state(const char *path,ulong *done,fmpz_t P,fmpz_t Q,fmpz_t T){
- FILE *f=fopen(path,"r");if(!f)return 0;char magic[16];int ok=fscanf(f,"%15s %lu",magic,done)==2&&!strcmp(magic,"PIBS1");if(ok)ok=fmpz_inp_str(P,f,10)>0&&fmpz_inp_str(Q,f,10)>0&&fmpz_inp_str(T,f,10)>0;fclose(f);return ok;
+ FILE *f=fopen(path,"r");if(!f)return 0;char magic[16];int ok=fscanf(f,"%15s %lu",magic,done)==2&&!strcmp(magic,"PIBS1");if(ok)ok=fmpz_fread(f,P)>0&&fmpz_fread(f,Q)>0&&fmpz_fread(f,T)>0;fclose(f);return ok;
 }
 int main(int argc,char **argv){
  if(argc!=4){fprintf(stderr,"usage: %s HEX_DIGITS OUTPUT CHECKPOINT\n",argv[0]);return 2;}
