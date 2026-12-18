@@ -1,4 +1,4 @@
 *.o
-pi_fast
+pi_incremental
 *.tmp
 __pycache__/
