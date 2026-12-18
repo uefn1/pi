@@ -6,7 +6,7 @@
 #include <string.h>
 #include <errno.h>
 #include <limits.h>
-/* Exact Chudnovsky binary splitting with a resumable aggregate checkpoint. */
+/* Chudnovsky binary splitting; large subtrees run concurrently with OpenMP. */
 static void die(const char *s){fprintf(stderr,"%s\n",s);exit(2);}
 static void leaf(fmpz_t P,fmpz_t Q,fmpz_t T,ulong k){
  if(k==0){fmpz_one(P);fmpz_one(Q);fmpz_set_ui(T,13591409);return;}
@@ -20,7 +20,7 @@ static void leaf(fmpz_t P,fmpz_t Q,fmpz_t T,ulong k){
 static void bs(fmpz_t P,fmpz_t Q,fmpz_t T,ulong a,ulong b){
  if(b-a==1){leaf(P,Q,T,a);return;}
  ulong m=a+(b-a)/2;fmpz_t p1,q1,t1,p2,q2,t2;fmpz_init(p1);fmpz_init(q1);fmpz_init(t1);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);
- bs(p1,q1,t1,a,m);bs(p2,q2,t2,m,b);
+ if(b-a>=1024){\n  #pragma omp task shared(p1,q1,t1) firstprivate(a,m)\n  bs(p1,q1,t1,a,m);\n  #pragma omp task shared(p2,q2,t2) firstprivate(m,b)\n  bs(p2,q2,t2,m,b);\n  #pragma omp taskwait\n }else{bs(p1,q1,t1,a,m);bs(p2,q2,t2,m,b);}
  fmpz_mul(P,p1,p2);fmpz_mul(Q,q1,q2);fmpz_mul(T,t1,q2);fmpz_mul(p1,p1,t2);fmpz_add(T,T,p1);
  fmpz_clear(p1);fmpz_clear(q1);fmpz_clear(t1);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);
 }
@@ -37,7 +37,7 @@ int main(int argc,char **argv){
  ulong terms=(n+10)/11+4,done=0;fmpz_t P,Q,T,p2,q2,t2,p3;fmpz_init(P);fmpz_init(Q);fmpz_init(T);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);fmpz_init(p3);
  if(!load_state(argv[3],&done,P,Q,T)){done=0;fmpz_one(P);fmpz_one(Q);fmpz_zero(T);}
  if(done>terms)die("checkpoint ahead of requested precision");
- if(done<terms){bs(p2,q2,t2,done,terms);fmpz_mul(T,T,q2);fmpz_mul(p3,P,t2);fmpz_add(T,T,p3);fmpz_mul(P,P,p2);fmpz_mul(Q,Q,q2);done=terms;}
+ if(done<terms){\n  #pragma omp parallel\n  #pragma omp single\n  bs(p2,q2,t2,done,terms);fmpz_mul(T,T,q2);fmpz_mul(p3,P,t2);fmpz_add(T,T,p3);fmpz_mul(P,P,p2);fmpz_mul(Q,Q,q2);done=terms;}
  if(!save_state(argv[3],done,P,Q,T))die("checkpoint save failed");
  arb_t aa,bb,cc,pi,scaled;arb_init(aa);arb_init(bb);arb_init(cc);arb_init(pi);arb_init(scaled);slong prec=(slong)(4*n)+128;
  arb_set_fmpz(aa,Q);arb_mul_ui(aa,aa,426880,prec);arb_set_ui(cc,10005);arb_sqrt(cc,cc,prec);arb_mul(aa,aa,cc,prec);arb_set_fmpz(bb,T);arb_div(pi,aa,bb,prec);
