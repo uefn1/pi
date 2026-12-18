@@ -33,6 +33,7 @@ if state.get("radix") != 2:
 # immediately before that run. Ignore legacy [total_bits, seconds] samples:
 # they do not contain the starting precision and cannot describe incremental
 # checkpoint work correctly.
+raw_sample_count = len(state.get("samples", []))
 samples = [s for s in state.get("samples", []) if isinstance(s, dict)]
 if args.elapsed > 0 and args.completed_bits > 0 and math.isfinite(args.elapsed):
     start = int(state.get("plan", {}).get(
@@ -97,6 +98,8 @@ else:
     remaining_work = budget / rate
 
     # Invert work(current + increment) - work(current) = remaining_work.
+    if work(current + 1) - work(current) > remaining_work:
+        raise SystemExit("stop: even one additional bit exceeds the time budget")
     low = 1
     high = max(2, current or args.initial)
     while work(current + high) - work(current) < remaining_work:
@@ -131,7 +134,7 @@ next_bits = current + increment
 state["model"] = {
     "method": method,
     "valid_incremental_samples": len(valid_samples),
-    "legacy_samples_ignored": len(state.get("samples", [])) - len(valid_samples),
+    "legacy_samples_ignored": raw_sample_count - len(valid_samples),
     "complexity_proxy": "F(n)=n*log(n)^3*max(1,log(log(n)))",
     "median_seconds_per_work_unit": rate,
     "target_seconds": budget,
