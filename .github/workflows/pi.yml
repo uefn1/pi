@@ -63,11 +63,11 @@ jobs:
         id: calc
         run: |
           START=$(date +%s%N)
-          ./pi_incremental "${{ steps.plan.outputs.bits }}" pi-binary-part1.bin progress/pi-checkpoint.dat
+          ./pi_incremental "${{ steps.plan.outputs.bits }}" pi-binary.bin progress/pi-checkpoint.dat
           END=$(date +%s%N)
           ELAPSED=$(awk -v s="$START" -v e="$END" 'BEGIN { printf "%.6f", (e-s)/1000000000 }')
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
-          echo "Calculated current ${{ steps.plan.outputs.current_bits }} + ${{ steps.plan.outputs.additional_bits }} bits = ${{ steps.plan.outputs.digits }} total binary digits in ${ELAPSED}s"
+          echo "Calculated current ${{ steps.plan.outputs.current_bits }} + ${{ steps.plan.outputs.additional_bits }} bits = ${{ steps.plan.outputs.bits }} total binary digits in ${ELAPSED}s"
       - name: Update progress
         env:
           BITS: ${{ steps.plan.outputs.digits }}
@@ -105,7 +105,7 @@ jobs:
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/release-assets/pi-binary-part*.bin state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/pi-binary-part*.bin state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
