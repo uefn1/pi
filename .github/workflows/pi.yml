@@ -53,7 +53,7 @@ jobs:
           echo "stop=false" >> "$GITHUB_OUTPUT"
       - name: Compile
         run: |
-          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer src/pi_incremental.c -o pi_incremental -lflint-arb -lflint -lgmp -lmpfr -lm
+          gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer -fopenmp src/pi_incremental.c -o pi_incremental -lflint-arb -lflint -lgmp -lmpfr -lm -fopenmp
       - name: Validate hexadecimal output
         run: |
           ./pi_incremental 32 pi-test.hex progress/test-checkpoint.dat
