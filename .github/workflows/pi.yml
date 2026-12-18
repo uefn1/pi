@@ -1,4 +1,4 @@
-name: Adaptive π (hexadecimal)
+name: Adaptive π (binary)
 
 on:
   workflow_dispatch:
@@ -36,10 +36,10 @@ jobs:
             fi
           fi
           if [ ! -s progress/state.json ]; then
-            printf '{"radix":16,"digits":0,"runs":0,"samples":[]}\n' > progress/state.json
+            printf '{"radix":2,"digits":0,"runs":0,"samples":[]}\n' > progress/state.json
           fi
           touch progress/calculation.log
-      - name: Estimate hexadecimal precision
+      - name: Estimate binary precision
         id: plan
         run: |
           python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800
@@ -54,20 +54,20 @@ jobs:
       - name: Compile
         run: |
           gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer -fopenmp src/pi_incremental.c -o pi_incremental -lflint-arb -lflint -lgmp -lmpfr -lm -fopenmp
-      - name: Validate hexadecimal output
+      - name: Validate binary output
         run: |
           ./pi_incremental 32 pi-test.hex progress/test-checkpoint.dat
-          test "$(cat pi-test.hex)" = "3.243f6a8885a308d313198a2e03707344"
+          test "$(xxd -p pi-test.hex | tr -d \\n)" = "3243f6a880"
           rm pi-test.hex
       - name: Calculate
         id: calc
         run: |
           START=$(date +%s%N)
-          ./pi_incremental "${{ steps.plan.outputs.digits }}" pi-hex.txt progress/pi-checkpoint.dat
+          ./pi_incremental "${{ steps.plan.outputs.digits }}" pi-binary.bin progress/pi-checkpoint.dat
           END=$(date +%s%N)
           ELAPSED=$(awk -v s="$START" -v e="$END" 'BEGIN { printf "%.6f", (e-s)/1000000000 }')
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
-          echo "Calculated current ${{ steps.plan.outputs.current_digits }} + ${{ steps.plan.outputs.additional_digits }} digits = ${{ steps.plan.outputs.digits }} total hexadecimal digits in ${ELAPSED}s"
+          echo "Calculated current ${{ steps.plan.outputs.current_digits }} + ${{ steps.plan.outputs.additional_digits }} digits = ${{ steps.plan.outputs.digits }} total binary digits in ${ELAPSED}s"
       - name: Update progress
         env:
           DIGITS: ${{ steps.plan.outputs.digits }}
@@ -77,15 +77,15 @@ jobs:
           python3 scripts/checkpoint_chunks.py split progress/pi-checkpoint.dat --output-dir checkpoint-assets
           cp progress/state.json state.json
           {
-            echo "radix=16"
-            echo "hex_digits=$DIGITS"
+            echo "radix=2"
+            echo "binary_bits=$DIGITS"
             echo "elapsed_seconds=$ELAPSED"
           } >> progress/calculation.log
           cp progress/calculation.log calculation.log
-      - name: Split hexadecimal output
+      - name: Split binary output
         run: |
           python3 scripts/split_pi_hex.py pi-hex.txt --output-dir release-assets
-          test -n "$(find release-assets -maxdepth 1 -name 'pi-hex-*.txt' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -name 'pi-binary.bin' -print -quit)"
           # GitHub Release assets must remain below 2 GiB; enforce a 1-billion-digit safety cap.
           while IFS= read -r -d '' asset; do
             size=$(stat -c '%s' "$asset")
@@ -100,12 +100,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if ! gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
-            gh release create pi-progress --repo "$REPO" --title "π hexadecimal progress" --notes "π fractional hexadecimal digits in sequential hexadecimal assets, each no larger than 1,000,000,000 bytes."
+            gh release create pi-progress --repo "$REPO" --title "π binary progress" --notes "π fractional binary digits in sequential binary assets, each no larger than 1,000,000,000 bytes."
           fi
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/pi-hex-*.txt state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/pi-binary.bin release-assets/pi-binary.bin state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
@@ -121,7 +121,7 @@ jobs:
           gh release delete-asset pi-progress pi.txt --repo "$REPO" --yes >/dev/null 2>&1 || true
           while IFS= read -r asset; do
             case "$asset" in
-              pi-hex-*.txt)
+              pi-binary.bin)
                 if [ ! -f "release-assets/$asset" ]; then
                   gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
                 fi
