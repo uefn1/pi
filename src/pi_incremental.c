@@ -8,8 +8,7 @@
 #include <limits.h>
 #include <gmp.h>
 /* Chudnovsky binary splitting; large subtrees run concurrently with OpenMP. */
-static void die(const char *s){fprintf(stderr,"%s
-",s);exit(2);}
+static void die(const char *s){fprintf(stderr,"%s\n",s);exit(2);}
 static void leaf(fmpz_t P,fmpz_t Q,fmpz_t T,ulong k){
  if(k==0){fmpz_one(P);fmpz_one(Q);fmpz_set_ui(T,13591409);return;}
  fmpz_t x,y,z;fmpz_init(x);fmpz_init(y);fmpz_init(z);
@@ -32,8 +31,7 @@ static void bs(fmpz_t P,fmpz_t Q,fmpz_t T,ulong a,ulong b){
  fmpz_mul(P,p1,p2);fmpz_mul(Q,q1,q2);fmpz_mul(T,t1,q2);fmpz_mul(p1,p1,t2);fmpz_add(T,T,p1);
  fmpz_clear(p1);fmpz_clear(q1);fmpz_clear(t1);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);
 }
-static int write_z(FILE *f,const fmpz_t x){char *s=fmpz_get_str(NULL,10,x);if(!s)return 0;int ok=fprintf(f,"%s
-",s)>0;flint_free(s);return ok;}
+static int write_z(FILE *f,const fmpz_t x){char *s=fmpz_get_str(NULL,10,x);if(!s)return 0;int ok=fprintf(f,"%s\n",s)>0;flint_free(s);return ok;}
 static int save_state(const char *path,ulong done,fmpz_t P,fmpz_t Q,fmpz_t T){
  FILE *f=fopen(path,"w");if(!f)return 0;int ok=fprintf(f,"PIBS1 %lu
 ",done)>0&&write_z(f,P)&&write_z(f,Q)&&write_z(f,T);if(fclose(f))ok=0;return ok;
