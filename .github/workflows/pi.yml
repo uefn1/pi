@@ -76,13 +76,11 @@ jobs:
           make install
           cd "$GITHUB_WORKSPACE"
           git clone --depth 1 --branch v3.3.1 https://github.com/flintlib/flint.git flint-src
-          cmake -S flint-src -B flint-src/build \
-            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-            -DCMAKE_PREFIX_PATH="$PREFIX" \
-            -DCMAKE_C_FLAGS="-O3 -march=native -mtune=native" \
-            -DFLINT_BUILD_TESTS=OFF
-          cmake --build flint-src/build --parallel "$(nproc)"
-          cmake --install flint-src/build
+          cd flint-src
+          ./configure --prefix="$PREFIX" --with-gmp="$PREFIX" CFLAGS="-O3 -march=native -mtune=native"
+          make -j"$(nproc)"
+          make install
+          cd "$GITHUB_WORKSPACE"
       - name: Benchmark optimized FLINT/GMP
         run: |
           set -euxo pipefail
