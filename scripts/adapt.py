@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""Choose the next binary-bit precision from measured Arb/FLINT runtimes.
+"""Plan incremental binary-precision runs from measured checkpoint-to-checkpoint cost.
 
-arb_const_pi uses the Chudnovsky series with binary splitting above its
-small precomputed-table range.  Its asymptotic cost is quasi-linear; the
-proxy below models M(n) * log(n)^2 with a near-linear multiplication model.
-Measured samples remain authoritative and the growth cap limits extrapolation.
+Each sample records the actual interval computed in one run.  The predictor
+therefore models the cost difference between the old and new total precision,
+not the cost of recomputing the entire result from zero.
 """
 import argparse
 import json
 import math
+import os
 import statistics
 
-p = argparse.ArgumentParser()
-p.add_argument("--state", default="state.json")
-p.add_argument("--initial", type=int, default=1000)
-p.add_argument("--target-seconds", type=int, default=1800)
-p.add_argument("--max-runs", type=int, default=0)
-p.add_argument("--elapsed", type=float, default=0)
-p.add_argument("--completed-bits", type=int, default=0)
-a = p.parse_args()
+parser = argparse.ArgumentParser()
+parser.add_argument("--state", default="state.json")
+parser.add_argument("--initial", type=int, default=8000)
+parser.add_argument("--target-seconds", type=float, default=1800)
+parser.add_argument("--max-runs", type=int, default=0)
+parser.add_argument("--elapsed", type=float, default=0)
+parser.add_argument("--completed-bits", type=int, default=0)
+args = parser.parse_args()
 
 try:
-    with open(a.state, encoding="utf-8") as f:
+    with open(args.state, encoding="utf-8") as f:
         state = json.load(f)
 except (FileNotFoundError, json.JSONDecodeError):
     state = {}
@@ -29,122 +29,130 @@ except (FileNotFoundError, json.JSONDecodeError):
 if state.get("radix") != 2:
     state = {"radix": 2, "bits": 0, "runs": 0, "samples": []}
 
-samples = state.get("samples", [])
-if a.elapsed > 0 and a.completed_bits > 0 and math.isfinite(a.elapsed):
-    samples.append([a.completed_bits, a.elapsed])
-    samples = samples[-30:]
-    state.update(
-        radix=2,
-        bits=a.completed_bits,
-        runs=int(state.get("runs", 0)) + 1,
-        samples=samples,
-        last_measured_bits=a.completed_bits,
-        last_elapsed=a.elapsed,
-        last_success=True,
-    )
+# A completed run is measured from the precision stored in the plan made
+# immediately before that run. Ignore legacy [total_bits, seconds] samples:
+# they do not contain the starting precision and cannot describe incremental
+# checkpoint work correctly.
+samples = [s for s in state.get("samples", []) if isinstance(s, dict)]
+if args.elapsed > 0 and args.completed_bits > 0 and math.isfinite(args.elapsed):
+    start = int(state.get("plan", {}).get(
+        "current_bits", state.get("last_measured_bits", state.get("bits", 0))
+    ))
+    end = int(args.completed_bits)
+    if end > start and args.elapsed > 0:
+        samples.append({
+            "start_bits": start,
+            "end_bits": end,
+            "elapsed_seconds": float(args.elapsed),
+        })
+        samples = samples[-30:]
+        state.update(
+            radix=2,
+            bits=end,
+            runs=int(state.get("runs", 0)) + 1,
+            samples=samples,
+            last_measured_bits=end,
+            last_elapsed=float(args.elapsed),
+            last_success=True,
+        )
 
-if a.max_runs and int(state.get("runs", 0)) >= a.max_runs:
+if args.max_runs and int(state.get("runs", 0)) >= args.max_runs:
     raise SystemExit("stop=max_runs")
 
-# arb_const_pi uses a precomputed table below roughly 4600 bits.
-# The C program requests 1 bit per requested precision unit, so ignore timings
-# below 4800 bits when fitting the large-precision computation.
-model_samples = [
-    (int(n), float(t))
-    for n, t in samples
-    if int(n) >= 4800 and float(t) > 0 and math.isfinite(float(t))
-]
-
-def complexity(n):
+def work(n):
+    """Smooth proxy for the aggregate binary-splitting arithmetic cost."""
     x = max(2.0, float(n))
     lx = math.log(x)
-    # M(n) ~= n log(n) log(log(n)); arb's binary-splitting
-    # constant computation adds approximately two logarithmic levels.
     return x * lx**3 * max(1.0, math.log(lx))
 
-last = int(state.get("last_measured_bits", state.get("bits", 0)))
-budget = max(1.0, a.target_seconds * 0.90)
+rates = []
+valid_samples = []
+for sample in samples:
+    try:
+        start = int(sample["start_bits"])
+        end = int(sample["end_bits"])
+        elapsed = float(sample["elapsed_seconds"])
+    except (KeyError, TypeError, ValueError):
+        continue
+    if start < 0 or end <= start or elapsed <= 0 or not math.isfinite(elapsed):
+        continue
+    delta_work = work(end) - work(start)
+    if delta_work > 0 and math.isfinite(delta_work):
+        rates.append(elapsed / delta_work)
+        valid_samples.append(sample)
 
-if not model_samples:
-    # Force one measurement beyond the static-table fast path.
-    target = max(1, a.initial)
-    if last and last < 4800:
-        target = max(target, 8000)
-    elif last:
-        target = min(max(target, last + 1), last * 2)
-    state["model"] = {
-        "method": "algorithm-aware warm-up",
-        "usable_samples": 0,
-        "table_samples_excluded": len(samples),
-        "target_seconds": budget,
-    }
+current = int(state.get("last_measured_bits", state.get("bits", 0)))
+budget = max(1.0, args.target_seconds * 0.90)
+
+if not rates:
+    # Start with a meaningful measurement of the actual binary-splitting path.
+    increment = max(32, args.initial) if current == 0 else max(32, args.initial)
+    method = "initial measurement; no valid incremental timing samples"
+    predicted_seconds = None
+    rate = None
 else:
-    # Fit elapsed ~= fixed overhead + coefficient * complexity(n).
-    # Pairwise slopes (Theil-Sen) and median intercept reduce sensitivity
-    # to noisy hosted-runner timings and occasional outliers.
-    points = [(complexity(n), t, n) for n, t in model_samples]
-    slopes = []
-    for i in range(len(points)):
-        for j in range(i + 1, len(points)):
-            dx = points[j][0] - points[i][0]
-            if dx > 0:
-                slopes.append((points[j][1] - points[i][1]) / dx)
-    positive_slopes = [v for v in slopes if v > 0 and math.isfinite(v)]
-    if positive_slopes:
-        coeff = statistics.median(positive_slopes)
-        intercept = statistics.median(t - coeff * x for x, t, _ in points)
-        intercept = max(0.0, intercept)
-    else:
-        coeff = statistics.median(t / x for x, t, _ in points)
-        intercept = 0.0
+    # Median of recent per-work-unit costs is robust to noisy hosted runners.
+    recent_rates = rates[-7:]
+    rate = statistics.median(recent_rates)
+    remaining_work = budget / rate
 
-    available = max(1.0, budget - intercept)
-    target_complexity = available / max(coeff, 1e-300)
-
-    # Invert the complexity model with binary search.
-    lo = max(n for _, _, n in points)
-    hi = max(lo + 1, lo * 2)
-    while complexity(hi) < target_complexity and hi < 10**15:
-        hi *= 2
-    hi = min(hi, 10**15)
-    while lo + 1 < hi:
-        mid = (lo + hi) // 2
-        if complexity(mid) < target_complexity:
-            lo = mid
+    # Invert work(current + increment) - work(current) = remaining_work.
+    low = 1
+    high = max(2, current or args.initial)
+    while work(current + high) - work(current) < remaining_work:
+        high *= 2
+        if high >= 10**15:
+            high = 10**15
+            break
+    while low < high:
+        mid = (low + high + 1) // 2
+        if work(current + mid) - work(current) <= remaining_work:
+            low = mid
         else:
-            hi = mid
-    target = max(1, lo)
+            high = mid - 1
+    increment = low
 
-    # Avoid large jumps based on sparse/noisy samples.
-    if last:
-        target = min(target, max(last + 1, int(last * 2)))
-    state["model"] = {
-        "method": "Theil-Sen fit of Arb binary-splitting complexity",
-        "usable_samples": len(points),
-        "table_samples_excluded": len(samples) - len(points),
-        "complexity": "n*log(n)^3*log(log(n))",
-        "coefficient": coeff,
-        "fixed_overhead_seconds": intercept,
-        "target_seconds": budget,
-        "predicted_bits": target,
-    }
+    # Limit extrapolation from sparse data, but scale the cap with the actual
+    # previous increment (not total precision). This prevents wild jumps while
+    # allowing rapid growth as measurements accumulate.
+    previous_increment = 0
+    if valid_samples:
+        previous_increment = int(valid_samples[-1]["end_bits"]) - int(valid_samples[-1]["start_bits"])
+    if previous_increment > 0:
+        increment = min(increment, previous_increment * 8)
 
-# Report the plan as an increment from the current completed precision.
-current = max(0, last)
-additional = max(1, target - current) if current else target
-next_bits = current + additional
+    method = "median measured seconds per incremental binary-splitting work"
+    predicted_seconds = rate * (work(current + increment) - work(current))
+
+if increment < 1:
+    raise SystemExit("stop: measured runtime indicates no additional bit fits the time budget")
+
+next_bits = current + increment
+state["model"] = {
+    "method": method,
+    "valid_incremental_samples": len(valid_samples),
+    "legacy_samples_ignored": len(state.get("samples", [])) - len(valid_samples),
+    "complexity_proxy": "F(n)=n*log(n)^3*max(1,log(log(n)))",
+    "median_seconds_per_work_unit": rate,
+    "target_seconds": budget,
+    "predicted_seconds": predicted_seconds,
+}
 state["plan"] = {
     "current_bits": current,
-    "additional_bits": additional,
+    "additional_bits": increment,
     "next_bits": next_bits,
 }
 
-with open(a.state, "w", encoding="utf-8") as f:
+os.makedirs(os.path.dirname(args.state) or ".", exist_ok=True)
+with open(args.state, "w", encoding="utf-8") as f:
     json.dump(state, f, indent=2)
+
 print(f"current_bits={current}")
-print(f"additional_bits={additional}")
+print(f"additional_bits={increment}")
 print(f"next_bits={next_bits}")
+if predicted_seconds is not None:
+    print(f"predicted_seconds={predicted_seconds:.3f}")
 with open("next_bits.txt", "w", encoding="utf-8") as f:
     f.write(str(next_bits))
 with open("additional_bits.txt", "w", encoding="utf-8") as f:
-    f.write(str(additional))
+    f.write(str(increment))
