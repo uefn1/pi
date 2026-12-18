@@ -45,7 +45,7 @@ jobs:
           python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800
           BITS=$(cat next_bits.txt)
           ADDITION=$(cat additional_bits.txt)
-          CURRENT=$(python3 -c 'import json; s=json.load(open("progress/state.json")); print(s.get("last_measured_digits", s.get("digits", 0)))')
+          CURRENT=$(python3 -c 'import json; s=json.load(open("progress/state.json")); print(s.get("last_measured_bits", s.get("bits", 0)))')
           echo "current_bits=$CURRENT" >> "$GITHUB_OUTPUT"
           echo "additional_bits=$ADDITION" >> "$GITHUB_OUTPUT"
           echo "bits=$BITS" >> "$GITHUB_OUTPUT"
@@ -127,6 +127,9 @@ jobs:
                 fi
                 ;;
 
+              pi-hex-*.txt)
+                gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
+                ;;
             esac
           done < <(gh release view pi-progress --repo "$REPO" --json assets --jq '.assets[].name')
       - name: Trigger next workflow
