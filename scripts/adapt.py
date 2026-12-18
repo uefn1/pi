@@ -47,8 +47,8 @@ if a.max_runs and int(state.get("runs", 0)) >= a.max_runs:
     raise SystemExit("stop=max_runs")
 
 # arb_const_pi uses a precomputed table below roughly 4600 bits.
-# The C program requests 4 bits per binary-bit bit, so ignore timings
-# below 1150 bits when fitting the large-precision computation.
+# The C program requests 1 bit per requested precision unit, so ignore timings
+# below 4800 bits when fitting the large-precision computation.
 model_samples = [
     (int(n), float(t))
     for n, t in samples
