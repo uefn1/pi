@@ -63,6 +63,38 @@ jobs:
           ./mul_bench 1000000 5
           ./mul_bench 4000000 3
           ./mul_bench 16000000 1
+      - name: Build CPU-optimized GMP and FLINT for comparison
+        run: |
+          set -euxo pipefail
+          PREFIX="$RUNNER_TEMP/optlibs"
+          mkdir -p "$PREFIX"
+          wget -q https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz
+          tar -xf gmp-6.3.0.tar.xz
+          cd gmp-6.3.0
+          ./configure --prefix="$PREFIX" --enable-cxx CFLAGS="-O3 -march=native -mtune=native"
+          make -j"$(nproc)"
+          make install
+          cd "$GITHUB_WORKSPACE"
+          git clone --depth 1 --branch v3.3.1 https://github.com/flintlib/flint.git flint-src
+          cmake -S flint-src -B flint-src/build \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DCMAKE_PREFIX_PATH="$PREFIX" \
+            -DCMAKE_C_FLAGS="-O3 -march=native -mtune=native" \
+            -DFLINT_BUILD_TESTS=OFF
+          cmake --build flint-src/build --parallel "$(nproc)"
+          cmake --install flint-src/build
+      - name: Benchmark optimized FLINT/GMP
+        run: |
+          set -euxo pipefail
+          PREFIX="$RUNNER_TEMP/optlibs"
+          gcc -O3 -march=native -mtune=native -flto \
+            -I"$PREFIX/include" src/mul_bench.c \
+            -L"$PREFIX/lib" -Wl,-rpath,"$PREFIX/lib" \
+            -o mul_bench-optimized -lflint -lgmp
+          echo "Optimized source-built FLINT/GMP benchmark:"
+          ./mul_bench-optimized 1000000 5
+          ./mul_bench-optimized 4000000 3
+          ./mul_bench-optimized 16000000 1
       - name: Validate binary output
         run: |
           ./pi_incremental 32 pi-test.bin progress/test-checkpoint.dat
