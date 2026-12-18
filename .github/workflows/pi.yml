@@ -70,7 +70,7 @@ jobs:
           echo "Calculated current ${{ steps.plan.outputs.current_bits }} + ${{ steps.plan.outputs.additional_bits }} bits = ${{ steps.plan.outputs.bits }} total binary digits in ${ELAPSED}s"
       - name: Update progress
         env:
-          BITS: ${{ steps.plan.outputs.digits }}
+          BITS: ${{ steps.plan.outputs.bits }}
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
         run: |
           python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800 --elapsed "$ELAPSED" --completed-bits "$BITS"
@@ -86,7 +86,7 @@ jobs:
         run: |
           python3 scripts/split_pi_binary.py pi-binary.bin --output-dir release-assets
           test -n "$(find release-assets -maxdepth 1 -name 'pi-binary-part*.bin' -print -quit)"
-          # GitHub Release assets must remain below 2 GiB; enforce a 1-billion-digit safety cap.
+          # GitHub Release assets must remain below 2 GiB; enforce a 1,000,000,000-byte asset cap.
           while IFS= read -r -d '' asset; do
             size=$(stat -c '%s' "$asset")
             if [ "$size" -gt 1000000000 ]; then
