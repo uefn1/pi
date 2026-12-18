@@ -20,7 +20,7 @@ jobs:
       - name: Install FLINT and Arb
         run: |
           sudo apt-get update
-          sudo apt-get install -y libflint-arb-dev libflint-dev libgmp-dev libmpfr-dev build-essential cmake git wget
+          sudo apt-get install -y libflint-arb-dev libflint-dev libgmp-dev libmpfr-dev build-essential autoconf libtool-bin m4 git wget
       - name: Restore progress
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,7 +77,13 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           git clone --depth 1 --branch v3.3.1 https://github.com/flintlib/flint.git flint-src
           cd flint-src
-          ./configure --prefix="$PREFIX" --with-gmp="$PREFIX" CFLAGS="-O3 -march=native -mtune=native"
+          ./bootstrap.sh
+          ./configure \
+            --prefix="$PREFIX" \
+            --with-gmp-include="$PREFIX/include" \
+            --with-gmp-lib="$PREFIX/lib" \
+            --with-mpfr=/usr \
+            CFLAGS="-O3 -march=native -mtune=native"
           make -j"$(nproc)"
           make install
           cd "$GITHUB_WORKSPACE"
