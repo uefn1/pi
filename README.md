@@ -1,24 +1,33 @@
-# π Adaptive Compute（16進数）
+# π Adaptive Compute（2進数・生バイナリ出力）
 
-GitHub Actions上でFLINT/ArbとChudnovsky級数のBinary Splittingを使い、円周率を16進数で直接計算・出力します。10進数への変換は行いません。
+GitHub Actions上でFLINT/GMPとChudnovsky級数のBinary Splittingを使い、円周率を高精度計算するプロジェクトです。目標形式は、文字列化や進数変換を行わない2進数の生バイナリです。
 
-## 動作
+## 計算方式
 
-- `workflow_dispatch`で起動します。入力項目はありません。
-- Chudnovsky級数のBinary Splittingで整数中間値 P,Q,T を計算します。\n- `pi-checkpoint.dat` に処理済み項数と P,Q,T を保存し、次回はその項数から先の級数項だけを計算して合成します。\n- Arbの区間演算で要求された16進桁を取り出し、上下限が一致することを確認します。
-- 既知の16進数列（`3.243f6a8885a308d313198a2e03707344`）との照合を行ってから本計算します。
-- 実測時間を使って次回の計算桁数を推定し、20分を目標に連続実行します。
-- 計算結果と `pi-checkpoint.dat` は `pi-progress` Releaseに保存します。checkpointは計算再開用の正確な級数集約値です。
-- 1回の計算が20分以内に完了することを保証するものではありません。
+- Chudnovsky級数をBinary Splittingで計算し、整数中間値 `P`、`Q`、`T` を使用します。
+- Arbの区間演算で結果の精度を確認します。
+- Binary Splittingの大きな部分木はOpenMPで並列処理します。
+- GitHub Actionsの実測時間を使い、次回の計算精度を推定します。
+- Workflowは手動入力なしで起動し、計算後に次回のWorkflowを起動する構成です。
 
-## 起動
+## Workflow
 
-GitHubのActionsから **Adaptive π (hexadecimal)** を選び、**Run workflow** を実行します。
+GitHub Actionsの **Adaptive π (binary)** を選び、**Run workflow** を実行します。
 
-## 保存形式
+WorkflowはRelease `pi-progress` から状態ファイルとcheckpointを復元し、計算後に更新内容をReleaseへ保存する設計です。
 
-Release `pi-progress` に16進数の小数部分を保存します。ファイル名は `pi-hex-開始桁-終了桁.txt` 形式で、各ファイルには16進数字のみを格納します。状態と実測ログは `state.json`、`calculation.log` です。
+## 出力形式（目標仕様）
 
-## 注意
+- 進数：2進数
+- 形式：文字列ではなく生バイナリ
+- ファイル名：`pi-binary.bin`
+- 計算精度：状態ファイルに記録するbinary bit数
+- checkpoint：`checkpoint.part1` などに分割し、manifestを使って復元
 
-再開用checkpointはChudnovsky級数の整数中間値を保存します。コード変更後のGitHub Actionsによるコンパイル・既知桁照合・大規模計算・Release再開動作の検証が必要です。
+生バイナリには文字コードや区切り文字がありません。読み取る際は、精度（bit数）、バイト順、πの整数部を含むかどうか、末尾のpadding bit数を別途把握する必要があります。
+
+## 現状と検証上の注意
+
+README更新時点で、Workflowのbinary表記とCプログラムの実装に不整合があります。Cプログラムはまだ16進桁数を引数に取り、16進文字列を生成してテキストファイルへ出力しています。また、Workflow内の出力ファイル名・分割スクリプト・検証コマンドもbinary形式と一致していない箇所があります。
+
+したがって、現時点では「2進生バイナリ出力が完成・検証済み」とは扱いません。GitHub Actionsでのコンパイル、既知値テスト、Releaseへの保存とcheckpoint復元を確認する必要があります。
