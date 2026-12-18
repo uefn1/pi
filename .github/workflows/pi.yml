@@ -54,6 +54,15 @@ jobs:
       - name: Compile
         run: |
           gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer -fopenmp src/pi_incremental.c -o pi_incremental -lflint-arb -lflint -lgmp -lmpfr -lm -fopenmp
+      - name: Benchmark FLINT multiplication
+        run: |
+          echo "FLINT/GMP package versions:"
+          dpkg-query -W libflint-dev libflint-arb-dev libgmp-dev
+          echo "CPU: $(lscpu | grep -E 'Model name|CPU\(s\)' | head -2)"
+          gcc -O3 -march=native -mtune=native -flto src/mul_bench.c -o mul_bench -lflint -lgmp
+          ./mul_bench 1000000 5
+          ./mul_bench 4000000 3
+          ./mul_bench 16000000 1
       - name: Validate binary output
         run: |
           ./pi_incremental 32 pi-test.bin progress/test-checkpoint.dat
