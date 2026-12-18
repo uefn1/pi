@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Choose the next hexadecimal precision from measured Arb/FLINT runtimes.
+"""Choose the next binary-bit precision from measured Arb/FLINT runtimes.
 
 arb_const_pi uses the Chudnovsky series with binary splitting above its
 small precomputed-table range.  Its asymptotic cost is quasi-linear; the
@@ -17,7 +17,7 @@ p.add_argument("--initial", type=int, default=1000)
 p.add_argument("--target-seconds", type=int, default=1800)
 p.add_argument("--max-runs", type=int, default=0)
 p.add_argument("--elapsed", type=float, default=0)
-p.add_argument("--completed-digits", type=int, default=0)
+p.add_argument("--completed-bits", type=int, default=0)
 a = p.parse_args()
 
 try:
@@ -26,19 +26,19 @@ try:
 except (FileNotFoundError, json.JSONDecodeError):
     state = {}
 
-if state.get("radix") != 16:
-    state = {"radix": 16, "digits": 0, "runs": 0, "samples": []}
+if state.get("radix") != 2:
+    state = {"radix": 2, "bits": 0, "runs": 0, "samples": []}
 
 samples = state.get("samples", [])
-if a.elapsed > 0 and a.completed_digits > 0 and math.isfinite(a.elapsed):
-    samples.append([a.completed_digits, a.elapsed])
+if a.elapsed > 0 and a.completed_bits > 0 and math.isfinite(a.elapsed):
+    samples.append([a.completed_bits, a.elapsed])
     samples = samples[-30:]
     state.update(
-        radix=16,
-        digits=a.completed_digits,
+        radix=2,
+        bits=a.completed_bits,
         runs=int(state.get("runs", 0)) + 1,
         samples=samples,
-        last_measured_digits=a.completed_digits,
+        last_measured_bits=a.completed_bits,
         last_elapsed=a.elapsed,
         last_success=True,
     )
@@ -47,12 +47,12 @@ if a.max_runs and int(state.get("runs", 0)) >= a.max_runs:
     raise SystemExit("stop=max_runs")
 
 # arb_const_pi uses a precomputed table below roughly 4600 bits.
-# The C program requests 4 bits per hexadecimal digit, so ignore timings
-# below 1150 hex digits when fitting the large-precision computation.
+# The C program requests 4 bits per binary-bit bit, so ignore timings
+# below 1150 bits when fitting the large-precision computation.
 model_samples = [
     (int(n), float(t))
     for n, t in samples
-    if int(n) >= 1200 and float(t) > 0 and math.isfinite(float(t))
+    if int(n) >= 4800 and float(t) > 0 and math.isfinite(float(t))
 ]
 
 def complexity(n):
@@ -62,14 +62,14 @@ def complexity(n):
     # constant computation adds approximately two logarithmic levels.
     return x * lx**3 * max(1.0, math.log(lx))
 
-last = int(state.get("last_measured_digits", state.get("digits", 0)))
+last = int(state.get("last_measured_bits", state.get("bits", 0)))
 budget = max(1.0, a.target_seconds * 0.90)
 
 if not model_samples:
     # Force one measurement beyond the static-table fast path.
     target = max(1, a.initial)
-    if last and last < 1200:
-        target = max(target, 2000)
+    if last and last < 4800:
+        target = max(target, 8000)
     elif last:
         target = min(max(target, last + 1), last * 2)
     state["model"] = {
@@ -126,25 +126,25 @@ else:
         "coefficient": coeff,
         "fixed_overhead_seconds": intercept,
         "target_seconds": budget,
-        "predicted_digits": target,
+        "predicted_bits": target,
     }
 
 # Report the plan as an increment from the current completed precision.
 current = max(0, last)
 additional = max(1, target - current) if current else target
-next_digits = current + additional
+next_bits = current + additional
 state["plan"] = {
-    "current_digits": current,
-    "additional_digits": additional,
-    "next_digits": next_digits,
+    "current_bits": current,
+    "additional_bits": additional,
+    "next_bits": next_bits,
 }
 
 with open(a.state, "w", encoding="utf-8") as f:
     json.dump(state, f, indent=2)
-print(f"current_digits={current}")
-print(f"additional_digits={additional}")
-print(f"next_digits={next_digits}")
-with open("next_digits.txt", "w", encoding="utf-8") as f:
-    f.write(str(next_digits))
-with open("additional_digits.txt", "w", encoding="utf-8") as f:
+print(f"current_bits={current}")
+print(f"additional_bits={additional}")
+print(f"next_bits={next_bits}")
+with open("next_bits.txt", "w", encoding="utf-8") as f:
+    f.write(str(next_bits))
+with open("additional_bits.txt", "w", encoding="utf-8") as f:
     f.write(str(additional))
