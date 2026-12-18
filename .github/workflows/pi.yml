@@ -36,56 +36,56 @@ jobs:
             fi
           fi
           if [ ! -s progress/state.json ]; then
-            printf '{"radix":2,"digits":0,"runs":0,"samples":[]}\n' > progress/state.json
+            printf '{"radix":2,"bits":0,"runs":0,"samples":[]}\n' > progress/state.json
           fi
           touch progress/calculation.log
       - name: Estimate binary precision
         id: plan
         run: |
           python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800
-          DIGITS=$(cat next_digits.txt)
-          ADDITION=$(cat additional_digits.txt)
+          BITS=$(cat next_bits.txt)
+          ADDITION=$(cat additional_bits.txt)
           CURRENT=$(python3 -c 'import json; s=json.load(open("progress/state.json")); print(s.get("last_measured_digits", s.get("digits", 0)))')
-          echo "current_digits=$CURRENT" >> "$GITHUB_OUTPUT"
-          echo "additional_digits=$ADDITION" >> "$GITHUB_OUTPUT"
-          echo "digits=$DIGITS" >> "$GITHUB_OUTPUT"
-          echo "Plan: current $CURRENT + $ADDITION digits = $DIGITS total digits"
+          echo "current_bits=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "additional_bits=$ADDITION" >> "$GITHUB_OUTPUT"
+          echo "bits=$BITS" >> "$GITHUB_OUTPUT"
+          echo "Plan: current $CURRENT + $ADDITION bits = $BITS total bits"
           echo "stop=false" >> "$GITHUB_OUTPUT"
       - name: Compile
         run: |
           gcc -O3 -march=native -mtune=native -flto -fomit-frame-pointer -fopenmp src/pi_incremental.c -o pi_incremental -lflint-arb -lflint -lgmp -lmpfr -lm -fopenmp
       - name: Validate binary output
         run: |
-          ./pi_incremental 32 pi-test.hex progress/test-checkpoint.dat
-          test "$(xxd -p pi-test.hex | tr -d \\n)" = "3243f6a880"
-          rm pi-test.hex
+          ./pi_incremental 32 pi-test.bin progress/test-checkpoint.dat
+          test "$(xxd -p pi-test.bin | tr -d \\n)" = "c90fdaa200"
+          rm pi-test.bin
       - name: Calculate
         id: calc
         run: |
           START=$(date +%s%N)
-          ./pi_incremental "${{ steps.plan.outputs.digits }}" pi-binary.bin progress/pi-checkpoint.dat
+          ./pi_incremental "${{ steps.plan.outputs.bits }}" pi-binary-part1.bin progress/pi-checkpoint.dat
           END=$(date +%s%N)
           ELAPSED=$(awk -v s="$START" -v e="$END" 'BEGIN { printf "%.6f", (e-s)/1000000000 }')
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
-          echo "Calculated current ${{ steps.plan.outputs.current_digits }} + ${{ steps.plan.outputs.additional_digits }} digits = ${{ steps.plan.outputs.digits }} total binary digits in ${ELAPSED}s"
+          echo "Calculated current ${{ steps.plan.outputs.current_bits }} + ${{ steps.plan.outputs.additional_bits }} bits = ${{ steps.plan.outputs.digits }} total binary digits in ${ELAPSED}s"
       - name: Update progress
         env:
-          DIGITS: ${{ steps.plan.outputs.digits }}
+          BITS: ${{ steps.plan.outputs.digits }}
           ELAPSED: ${{ steps.calc.outputs.elapsed }}
         run: |
-          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800 --elapsed "$ELAPSED" --completed-digits "$DIGITS"
+          python3 scripts/adapt.py --state progress/state.json --initial 1000 --max-runs 0 --target-seconds 1800 --elapsed "$ELAPSED" --completed-bits "$BITS"
           python3 scripts/checkpoint_chunks.py split progress/pi-checkpoint.dat --output-dir checkpoint-assets
           cp progress/state.json state.json
           {
             echo "radix=2"
-            echo "binary_bits=$DIGITS"
+            echo "binary_bits=$BITS"
             echo "elapsed_seconds=$ELAPSED"
           } >> progress/calculation.log
           cp progress/calculation.log calculation.log
       - name: Split binary output
         run: |
-          python3 scripts/split_pi_hex.py pi-hex.txt --output-dir release-assets
-          test -n "$(find release-assets -maxdepth 1 -name 'pi-binary.bin' -print -quit)"
+          python3 scripts/split_pi_binary.py pi-binary.bin --output-dir release-assets
+          test -n "$(find release-assets -maxdepth 1 -name 'pi-binary-part*.bin' -print -quit)"
           # GitHub Release assets must remain below 2 GiB; enforce a 1-billion-digit safety cap.
           while IFS= read -r -d '' asset; do
             size=$(stat -c '%s' "$asset")
@@ -93,19 +93,19 @@ jobs:
               echo "Release asset exceeds 1,000,000,000-byte safety limit: $asset ($size bytes)" >&2
               exit 1
             fi
-          done < <(find release-assets -maxdepth 1 -type f -name 'pi-hex-*.txt' -print0)
+          done < <(find release-assets -maxdepth 1 -type f -name 'pi-binary-part*.bin' -print0)
       - name: Publish release with retries
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           if ! gh release view pi-progress --repo "$REPO" >/dev/null 2>&1; then
-            gh release create pi-progress --repo "$REPO" --title "π binary progress" --notes "π fractional binary digits in sequential binary assets, each no larger than 1,000,000,000 bytes."
+            gh release create pi-progress --repo "$REPO" --title "π binary progress" --notes "π fractional binary bits in sequential binary assets, each no larger than 1,000,000,000 bytes."
           fi
           uploaded=false
           for attempt in 1 2 3 4 5; do
             echo "Release upload attempt $attempt/5"
-            if gh release upload pi-progress release-assets/pi-binary.bin release-assets/pi-binary.bin state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
+            if gh release upload pi-progress release-assets/release-assets/pi-binary-part*.bin state.json calculation.log checkpoint-assets/checkpoint.part* checkpoint-assets/checkpoint-manifest.json --repo "$REPO" --clobber; then
               uploaded=true
               break
             fi
@@ -121,7 +121,7 @@ jobs:
           gh release delete-asset pi-progress pi.txt --repo "$REPO" --yes >/dev/null 2>&1 || true
           while IFS= read -r asset; do
             case "$asset" in
-              pi-binary.bin)
+              pi-binary-part*.bin)
                 if [ ! -f "release-assets/$asset" ]; then
                   gh release delete-asset pi-progress "$asset" --repo "$REPO" --yes || true
                 fi
