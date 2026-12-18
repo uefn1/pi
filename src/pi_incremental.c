@@ -42,9 +42,9 @@ static int load_state(const char *path,ulong *done,fmpz_t P,fmpz_t Q,fmpz_t T){
  FILE *f=fopen(path,"r");if(!f)return 0;char magic[16];int ok=fscanf(f,"%15s %lu",magic,done)==2&&!strcmp(magic,"PIBS1");if(ok){char *line=NULL;size_t cap=0;ssize_t len;len=getline(&line,&cap,f);ok=len>0&&fmpz_set_str(P,line,10)==0;if(ok){len=getline(&line,&cap,f);ok=len>0&&fmpz_set_str(Q,line,10)==0;}if(ok){len=getline(&line,&cap,f);ok=len>0&&fmpz_set_str(T,line,10)==0;}free(line);}fclose(f);return ok;
 }
 int main(int argc,char **argv){
- if(argc!=4){fprintf(stderr,"usage: %s HEX_DIGITS OUTPUT CHECKPOINT
+ if(argc!=4){fprintf(stderr,"usage: %s BINARY_BITS OUTPUT CHECKPOINT
 ",argv[0]);return 2;}
- char *end=NULL;errno=0;ulong n=strtoul(argv[1],&end,10);if(errno||!end||*end||n<32||n>(ulong)((LONG_MAX-512)/4))die("invalid hex digit count");
+ char *end=NULL;errno=0;ulong n=strtoul(argv[1],&end,10);if(errno||!end||*end||n<32||n>(ulong)((LONG_MAX-512)))die("invalid binary bit count");
  ulong terms=(n+46)/47+4,done=0;fmpz_t P,Q,T,p2,q2,t2,p3;fmpz_init(P);fmpz_init(Q);fmpz_init(T);fmpz_init(p2);fmpz_init(q2);fmpz_init(t2);fmpz_init(p3);
  if(!load_state(argv[3],&done,P,Q,T)){done=0;fmpz_one(P);fmpz_one(Q);fmpz_zero(T);}
  if(done>terms)die("checkpoint ahead of requested precision");
@@ -62,9 +62,13 @@ int main(int argc,char **argv){
  if(!fmpz_equal(lo,hi)){fprintf(stderr,"scaled interval floors differ: lo=%s hi=%s exponent=%ld
 ",fmpz_get_str(NULL,10,lo),fmpz_get_str(NULL,10,hi),(long)sh);die("digits not certified by Arb interval");}
  fmpz_set(scaled_int,lo);
- char *s=fmpz_get_str(NULL,16,scaled_int);if(!s)die("hex conversion failed");fprintf(stderr,"DEBUG hex len=%zu first=%.*s
-",strlen(s),(int)(strlen(s)<80?strlen(s):80),s);if(strlen(s)!=(size_t)((n+5)/4)||s[0]!='3')die("unexpected hex output");FILE *o=fopen(argv[2],"w");if(!o)die("output open failed");int bad=fprintf(o,"3.%s
-",s+1)<0;if(fclose(o))bad=1;
- flint_free(s);fmpz_clear(l);fmpz_clear(h);fmpz_clear(e);fmpz_clear(lo);fmpz_clear(hi);fmpz_clear(scaled_int);arb_clear(aa);arb_clear(bb);arb_clear(cc);arb_clear(pi);arb_clear(scaled);fmpz_clear(P);fmpz_clear(Q);fmpz_clear(T);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);fmpz_clear(p3);flint_cleanup();if(bad)die("output write failed");fprintf(stderr,"resumed/completed terms=%lu, hex digits=%lu
+ mpz_t z;mpz_init(z);fmpz_get_mpz(z,scaled_int);
+ size_t bit_count=(size_t)n+2;size_t byte_count=(bit_count+7)/8;size_t padding=byte_count*8-bit_count;
+ mpz_mul_2exp(z,z,padding);unsigned char *buf=calloc(byte_count,1);if(!buf)die("binary output allocation failed");
+ size_t written=0;mpz_export(buf,&written,1,1,1,0,z);if(written>byte_count)die("binary output size overflow");
+ FILE *o=fopen(argv[2],"wb");if(!o)die("output open failed");
+ int bad=0;if(written<byte_count&&fwrite(buf+written,1,byte_count-written,o)!=byte_count-written)bad=1;
+ if(fwrite(buf,1,written,o)!=written)bad=1;if(fclose(o))bad=1;free(buf);mpz_clear(z);
+ fmpz_clear(l);fmpz_clear(h);fmpz_clear(e);fmpz_clear(lo);fmpz_clear(hi);fmpz_clear(scaled_int);arb_clear(aa);arb_clear(bb);arb_clear(cc);arb_clear(pi);arb_clear(scaled);fmpz_clear(P);fmpz_clear(Q);fmpz_clear(T);fmpz_clear(p2);fmpz_clear(q2);fmpz_clear(t2);fmpz_clear(p3);flint_cleanup();if(bad)die("output write failed");fprintf(stderr,"resumed/completed terms=%lu, binary bits=%lu
 ",done,n);return 0;
 }
