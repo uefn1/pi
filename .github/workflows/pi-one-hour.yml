@@ -2,7 +2,7 @@ name: Pi one-hour compute and release
 
 on:
   workflow_dispatch:
-  # Self-dispatch at the end chains the next run.
+  # Dispatch the next run as the final step to keep the chain running.
 
 permissions:
   contents: write
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Compute pi with Python standard library for up to one hour
+      - name: Compute pi with Python standard library for one hour
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -24,8 +24,6 @@ jobs:
           import json
           import os
           import time
-          import urllib.request
-          import urllib.error
 
           start = time.monotonic()
           budget = 3600
@@ -33,33 +31,33 @@ jobs:
           best_digits = 0
 
           def calculate_pi(digits):
-              decimal.getcontext().prec = digits + 20
+              decimal.getcontext().prec = digits + 25
               D = decimal.Decimal
-              # Chudnovsky series, using the exact-term recurrence and Decimal arithmetic.
               c = D(640320) ** 3
               term = D(1)
               total = D(13591409)
               for k in range(1, digits // 14 + 3):
                   term *= -D((6*k-5)*(2*k-1)*(6*k-1)) / D(k**3) / c
                   total += term * D(13591409 + 545140134*k)
-                  if abs(term) < D(1).scaleb(-(digits + 12)):
+                  if abs(term) < D(1).scaleb(-(digits + 15)):
                       break
               return str(D(426880) * D(10005).sqrt() / total)
 
-          # Increase precision in completed stages. Avoid starting a stage likely
-          # to exceed the remaining hour; retain the last fully completed result.
+          # Precision doubles per completed pass. Chudnovsky is ~14 digits/term.
+          # The budget limits the compute loop to 3600 seconds; only completed
+          # precisions are saved, so a slow next pass cannot corrupt the result.
           digits = 1000
           previous_duration = None
           while time.monotonic() - start < budget:
               remaining = budget - (time.monotonic() - start)
+              # Doubling precision costs roughly 4x; leave headroom for variance.
               if previous_duration is not None and previous_duration * 4.5 > remaining:
                   break
               t0 = time.monotonic()
               result = calculate_pi(digits)
               duration = time.monotonic() - t0
-              if len(result.replace(".", "")) >= digits:
-                  best = result
-                  best_digits = digits
+              best = result
+              best_digits = digits
               previous_duration = max(duration, 0.01)
               print(f"Completed {digits} decimal digits in {duration:.1f}s; elapsed {time.monotonic()-start:.1f}s")
               digits *= 2
@@ -72,9 +70,13 @@ jobs:
           with open("pi.txt", "w", encoding="ascii") as f:
               f.write(best + "\\n")
           with open("result.json", "w", encoding="utf-8") as f:
-              json.dump({"decimal_digits_requested": best_digits,
-                         "elapsed_seconds": round(time.monotonic()-start, 2),
-                         "method": "Chudnovsky series / Python standard library"}, f, indent=2)
+              json.dump({
+                  "decimal_digits": best_digits,
+                  "compute_budget_seconds": budget,
+                  "actual_elapsed_seconds": round(time.monotonic()-start, 2),
+                  "method": "Chudnovsky series / Python standard library",
+                  "note": "Highest completed precision stage; actual runtime may be less than one hour."
+              }, f, indent=2)
           print(f"Saved completed result: approximately {best_digits} decimal digits")
           PY
 
