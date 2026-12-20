@@ -1,8 +1,7 @@
-name: Pi one-hour compute and release
+name: Pi Leibniz one-hour compute and release
 
 on:
   workflow_dispatch:
-  # Dispatch the next run as the final step to keep the chain running.
 
 permissions:
   contents: write
@@ -13,122 +12,86 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Compute pi with Python standard library for one hour
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          WORKFLOW_FILE: pi-one-hour.yml
+      - name: Calculate pi with Leibniz series for one hour
         run: |
           python3 - <<'PY'
           import decimal
           import json
-          import os
           import time
 
+          decimal.getcontext().prec = 40
+          D = decimal.Decimal
           start = time.monotonic()
-          budget = 3600
-          best = None
-          best_digits = 0
-
-          def calculate_pi(digits):
-              decimal.getcontext().prec = digits + 25
-              D = decimal.Decimal
-              c = D(640320) ** 3
-              term = D(1)
-              total = D(13591409)
-              for k in range(1, digits // 14 + 3):
-                  term *= -D((6*k-5)*(2*k-1)*(6*k-1)) / D(k**3) / c
-                  total += term * D(13591409 + 545140134*k)
-                  if abs(term) < D(1).scaleb(-(digits + 15)):
-                      break
-              return str(D(426880) * D(10005).sqrt() / total)
-
-          # Precision doubles per completed pass. Chudnovsky is ~14 digits/term.
-          # The budget limits the compute loop to 3600 seconds; only completed
-          # precisions are saved, so a slow next pass cannot corrupt the result.
-          digits = 1000
-          previous_duration = None
-          while time.monotonic() - start < budget:
-              remaining = budget - (time.monotonic() - start)
-              # Doubling precision costs roughly 4x; leave headroom for variance.
-              if previous_duration is not None and previous_duration * 4.5 > remaining:
+          deadline = start + 3600
+          total = D(0)
+          n = 0
+          sign = 1
+          # Leibniz: pi = 4 * sum((-1)^k / (2k+1)).
+          # Check the wall-clock deadline periodically to reduce timer overhead.
+          while True:
+              total += D(sign) / D(2*n + 1)
+              sign = -sign
+              n += 1
+              if n % 10000 == 0 and time.monotonic() >= deadline:
                   break
-              t0 = time.monotonic()
-              result = calculate_pi(digits)
-              duration = time.monotonic() - t0
-              best = result
-              best_digits = digits
-              previous_duration = max(duration, 0.01)
-              print(f"Completed {digits} decimal digits in {duration:.1f}s; elapsed {time.monotonic()-start:.1f}s")
-              digits *= 2
-              if digits > 1000000:
-                  break
-
-          if best is None:
-              best = calculate_pi(1000)
-              best_digits = 1000
+          pi = total * 4
+          elapsed = time.monotonic() - start
           with open("pi.txt", "w", encoding="ascii") as f:
-              f.write(best + "\n")
+              f.write(str(pi) + "\\n")
           with open("result.json", "w", encoding="utf-8") as f:
               json.dump({
-                  "decimal_digits": best_digits,
-                  "compute_budget_seconds": budget,
-                  "actual_elapsed_seconds": round(time.monotonic()-start, 2),
-                  "method": "Chudnovsky series / Python standard library",
-                  "note": "Highest completed precision stage; actual runtime may be less than one hour."
+                  "method": "Leibniz series",
+                  "terms": n,
+                  "elapsed_seconds": round(elapsed, 2),
+                  "target_seconds": 3600,
+                  "pi_approximation": str(pi),
+                  "note": "Leibniz convergence is very slow; this is an approximation, not a high-precision decimal result."
               }, f, indent=2)
-          print(f"Saved completed result: approximately {best_digits} decimal digits")
+          print(f"Leibniz terms: {n}; elapsed: {elapsed:.2f}s")
+          print(f"pi approximation: {pi}")
           PY
 
-      - name: Create GitHub Release and upload result
+      - name: Create release and upload result files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: pi-run-${{ github.run_number }}
+          TAG: leibniz-pi-run-${{ github.run_number }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request
-          repo = os.environ["REPO"]
-          token = os.environ["GH_TOKEN"]
-          tag = os.environ["TAG"]
-          headers = {"Authorization": "Bearer " + token,
-                     "Accept": "application/vnd.github+json",
-                     "X-GitHub-Api-Version": "2022-11-28"}
-          def request(url, data=None, headers_extra=None):
-              h = dict(headers)
-              if headers_extra: h.update(headers_extra)
-              req = urllib.request.Request(url, data=data, headers=h, method="POST" if data is not None else "GET")
-              with urllib.request.urlopen(req, timeout=120) as r:
-                  return json.loads(r.read().decode())
-          release = request(f"https://api.github.com/repos/{repo}/releases",
-                            json.dumps({"tag_name":tag, "name":f"Pi calculation {tag}",
-                                       "body":"One-hour pi calculation using Python standard library only.",
-                                       "draft":False,"prerelease":False}).encode(),
-                            {"Content-Type":"application/json"})
-          upload_url = release["upload_url"].split("{")[0]
-          for name in ("pi.txt", "result.json"):
-              with open(name, "rb") as f: data = f.read()
-              req = urllib.request.Request(upload_url + "?name=" + name, data=data,
-                    headers={**headers, "Content-Type":"application/octet-stream"}, method="POST")
+          repo, token, tag = os.environ["REPO"], os.environ["GH_TOKEN"], os.environ["TAG"]
+          headers = {
+              "Authorization": "Bearer " + token,
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "Content-Type": "application/json"
+          }
+          data = json.dumps({
+              "tag_name": tag,
+              "name": "Leibniz pi one-hour run",
+              "body": "One-hour approximation of pi using the Leibniz series and Python standard library only.",
+              "draft": False,
+              "prerelease": False
+          }).encode()
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases",
+              data=data, headers=headers, method="POST")
+          with urllib.request.urlopen(req, timeout=120) as r:
+              release = json.loads(r.read())
+          upload_url = release["upload_url"].split("{", 1)[0]
+          for filename in ("pi.txt", "result.json"):
+              req = urllib.request.Request(
+                  upload_url + "?name=" + filename,
+                  data=open(filename, "rb").read(),
+                  headers={**headers, "Content-Type": "application/octet-stream"},
+                  method="POST")
               with urllib.request.urlopen(req, timeout=300) as r:
-                  print("Uploaded", name, r.status)
+                  print("Uploaded", filename, r.status)
           print("Release:", release["html_url"])
           PY
 
-      - name: Dispatch next run and finish
+      - name: Dispatch next workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          WORKFLOW_FILE: pi-one-hour.yml
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
-          url = f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/{os.environ['WORKFLOW_FILE']}/dispatches"
-          req = urllib.request.Request(url, data=json.dumps({"ref":"main"}).encode(),
-              headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],
-                      "Accept":"application/vnd.github+json",
-                      "X-GitHub-Api-Version":"2022-11-28",
-                      "Content-Type":"application/json"}, method="POST")
-          with urllib.request.urlopen(req, timeout=60) as r:
-              print("Dispatched next workflow run:", r.status)
-          PY
+        run: gh workflow run pi.yml --repo "$REPO" --ref main
