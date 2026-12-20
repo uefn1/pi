@@ -1,0 +1,90 @@
+name: Calculate Pi and publish release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  calculate-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Calculate pi using Python standard library
+        run: |
+          python3 <<'PY'
+          from decimal import Decimal, getcontext
+          from pathlib import Path
+
+          DIGITS = 10000
+          getcontext().prec = DIGITS + 20
+
+          # Chudnovsky series; each term adds about 14 digits.
+          C = 426880 * Decimal(10005).sqrt()
+          M = 1
+          L = 13591409
+          X = 1
+          K = 6
+          S = Decimal(L)
+          for i in range(1, DIGITS // 14 + 2):
+              M = (M * (K**3 - 16*K)) // (i**3)
+              L += 545140134
+              X *= -262537412640768000
+              S += Decimal(M * L) / X
+              K += 12
+
+          pi = C / S
+          output = f"{pi:.{DIGITS}f}\n"
+          Path("pi.txt").write_text(output, encoding="ascii")
+          print(f"Calculated pi to {DIGITS} digits after the decimal point.")
+          PY
+
+      - name: Create GitHub Release and upload pi.txt (GitHub API + Python stdlib)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["REPOSITORY"]
+          tag = "pi-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+          api = f"https://api.github.com/repos/{repo}/releases"
+
+          def request(url, data=None, content_type="application/vnd.github+json"):
+              headers = {
+                  "Authorization": f"Bearer {token}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Content-Type": content_type,
+              }
+              req = urllib.request.Request(
+                  url, data=data, headers=headers,
+                  method="POST" if data is not None else "GET"
+              )
+              with urllib.request.urlopen(req) as response:
+                  return response.read()
+
+          release_data = json.dumps({
+              "tag_name": tag,
+              "name": f"Pi calculation {tag}",
+              "body": "Pi calculated to 10,000 decimal places using the Python standard library.",
+              "draft": False,
+              "prerelease": False,
+              "generate_release_notes": False,
+          }).encode("utf-8")
+          release = json.loads(request(api, release_data))
+          upload_url = release["upload_url"].split("{", 1)[0]
+          asset_url = upload_url + "?name=pi.txt"
+          request(asset_url, Path("pi.txt").read_bytes(), "application/octet-stream")
+          print(f"Published release: {release['html_url']}")
+          PY
