@@ -1,0 +1,132 @@
+name: Pi one-hour compute and release
+
+on:
+  workflow_dispatch:
+  # Self-dispatch at the end chains the next run.
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  compute-release-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Compute pi with Python standard library for up to one hour
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_FILE: pi-one-hour.yml
+        run: |
+          python3 - <<'PY'
+          import decimal
+          import json
+          import os
+          import time
+          import urllib.request
+          import urllib.error
+
+          start = time.monotonic()
+          budget = 3600
+          best = None
+          best_digits = 0
+
+          def calculate_pi(digits):
+              decimal.getcontext().prec = digits + 20
+              D = decimal.Decimal
+              # Chudnovsky series, using the exact-term recurrence and Decimal arithmetic.
+              c = D(640320) ** 3
+              term = D(1)
+              total = D(13591409)
+              for k in range(1, digits // 14 + 3):
+                  term *= -D((6*k-5)*(2*k-1)*(6*k-1)) / D(k**3) / c
+                  total += term * D(13591409 + 545140134*k)
+                  if abs(term) < D(1).scaleb(-(digits + 12)):
+                      break
+              return str(D(426880) * D(10005).sqrt() / total)
+
+          # Increase precision in completed stages. Avoid starting a stage likely
+          # to exceed the remaining hour; retain the last fully completed result.
+          digits = 1000
+          previous_duration = None
+          while time.monotonic() - start < budget:
+              remaining = budget - (time.monotonic() - start)
+              if previous_duration is not None and previous_duration * 4.5 > remaining:
+                  break
+              t0 = time.monotonic()
+              result = calculate_pi(digits)
+              duration = time.monotonic() - t0
+              if len(result.replace(".", "")) >= digits:
+                  best = result
+                  best_digits = digits
+              previous_duration = max(duration, 0.01)
+              print(f"Completed {digits} decimal digits in {duration:.1f}s; elapsed {time.monotonic()-start:.1f}s")
+              digits *= 2
+              if digits > 1000000:
+                  break
+
+          if best is None:
+              best = calculate_pi(1000)
+              best_digits = 1000
+          with open("pi.txt", "w", encoding="ascii") as f:
+              f.write(best + "\\n")
+          with open("result.json", "w", encoding="utf-8") as f:
+              json.dump({"decimal_digits_requested": best_digits,
+                         "elapsed_seconds": round(time.monotonic()-start, 2),
+                         "method": "Chudnovsky series / Python standard library"}, f, indent=2)
+          print(f"Saved completed result: approximately {best_digits} decimal digits")
+          PY
+
+      - name: Create GitHub Release and upload result
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: pi-run-${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          repo = os.environ["REPO"]
+          token = os.environ["GH_TOKEN"]
+          tag = os.environ["TAG"]
+          headers = {"Authorization": "Bearer " + token,
+                     "Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2022-11-28"}
+          def request(url, data=None, headers_extra=None):
+              h = dict(headers)
+              if headers_extra: h.update(headers_extra)
+              req = urllib.request.Request(url, data=data, headers=h, method="POST" if data is not None else "GET")
+              with urllib.request.urlopen(req, timeout=120) as r:
+                  return json.loads(r.read().decode())
+          release = request(f"https://api.github.com/repos/{repo}/releases",
+                            json.dumps({"tag_name":tag, "name":f"Pi calculation {tag}",
+                                       "body":"One-hour pi calculation using Python standard library only.",
+                                       "draft":False,"prerelease":False}).encode(),
+                            {"Content-Type":"application/json"})
+          upload_url = release["upload_url"].split("{")[0]
+          for name in ("pi.txt", "result.json"):
+              with open(name, "rb") as f: data = f.read()
+              req = urllib.request.Request(upload_url + "?name=" + name, data=data,
+                    headers={**headers, "Content-Type":"application/octet-stream"}, method="POST")
+              with urllib.request.urlopen(req, timeout=300) as r:
+                  print("Uploaded", name, r.status)
+          print("Release:", release["html_url"])
+          PY
+
+      - name: Dispatch next run and finish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_FILE: pi-one-hour.yml
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url = f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/{os.environ['WORKFLOW_FILE']}/dispatches"
+          req = urllib.request.Request(url, data=json.dumps({"ref":"main"}).encode(),
+              headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],
+                      "Accept":"application/vnd.github+json",
+                      "X-GitHub-Api-Version":"2022-11-28",
+                      "Content-Type":"application/json"}, method="POST")
+          with urllib.request.urlopen(req, timeout=60) as r:
+              print("Dispatched next workflow run:", r.status)
+          PY
