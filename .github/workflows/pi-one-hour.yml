@@ -68,7 +68,7 @@ jobs:
               best = calculate_pi(1000)
               best_digits = 1000
           with open("pi.txt", "w", encoding="ascii") as f:
-              f.write(best + "\\n")
+              f.write(best + "\n")
           with open("result.json", "w", encoding="utf-8") as f:
               json.dump({
                   "decimal_digits": best_digits,
