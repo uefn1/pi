@@ -68,7 +68,7 @@ jobs:
           set -euxo pipefail
           PREFIX="$RUNNER_TEMP/optlibs"
           mkdir -p "$PREFIX"
-          wget -q https://gmplib.org/download/gmp/gmp-6.3.0.tar.xz
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz -o gmp-6.3.0.tar.xz
           tar -xf gmp-6.3.0.tar.xz
           cd gmp-6.3.0
           ./configure --prefix="$PREFIX" --enable-cxx CFLAGS="-O3 -march=native -mtune=native"
